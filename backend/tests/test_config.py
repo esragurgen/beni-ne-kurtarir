@@ -1,0 +1,57 @@
+import pytest
+from pydantic import ValidationError
+
+from app.config import Settings
+
+FAKE_ENV = {
+    "GEMINI_API_KEY": "fake-gemini-key",
+    "GEMINI_MODEL": "fake-model",
+    "TMDB_READ_ACCESS_TOKEN": "fake-tmdb-token",
+    "LASTFM_API_KEY": "fake-lastfm-key",
+}
+
+
+@pytest.fixture
+def fake_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Set all required settings to fake values for the duration of one test."""
+    for name, value in FAKE_ENV.items():
+        monkeypatch.setenv(name, value)
+
+
+def load_settings() -> Settings:
+    # _env_file=None: tests must never read the developer's real .env file.
+    return Settings(_env_file=None)
+
+
+def test_settings_are_read_from_environment(fake_env: None) -> None:
+    settings = load_settings()
+
+    assert settings.gemini_model == "fake-model"
+    assert settings.gemini_api_key.get_secret_value() == "fake-gemini-key"
+    assert settings.tmdb_read_access_token.get_secret_value() == "fake-tmdb-token"
+    assert settings.lastfm_api_key.get_secret_value() == "fake-lastfm-key"
+
+
+def test_secrets_are_hidden_when_printed(fake_env: None) -> None:
+    settings = load_settings()
+
+    assert str(settings.gemini_api_key) == "**********"
+    assert "fake-gemini-key" not in repr(settings)
+
+
+def test_missing_setting_raises_error(
+    fake_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("LASTFM_API_KEY")
+
+    with pytest.raises(ValidationError):
+        load_settings()
+
+
+def test_empty_setting_is_treated_as_missing(
+    fake_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GEMINI_MODEL", "")
+
+    with pytest.raises(ValidationError):
+        load_settings()
