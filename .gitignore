@@ -1,6 +1,7 @@
 # Kişisel notlar ve Claude Code dosyaları
 CLAUDE.md
 docs/
+.claude/settings.local.json
 
 # Gizli bilgiler
 .env
