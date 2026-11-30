@@ -11,6 +11,7 @@ class Settings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         env_ignore_empty=True,  # treat empty values (e.g. GEMINI_MODEL=) as missing
+        hide_input_in_errors=True,  # never print raw (secret) values in error messages
     )
 
     gemini_api_key: SecretStr

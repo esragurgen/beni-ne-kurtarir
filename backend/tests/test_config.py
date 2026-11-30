@@ -55,3 +55,18 @@ def test_empty_setting_is_treated_as_missing(
 
     with pytest.raises(ValidationError):
         load_settings()
+
+
+def test_error_message_does_not_leak_input(
+    fake_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("LASTFM_API_KEY")
+
+    with pytest.raises(ValidationError) as exc_info:
+        load_settings()
+
+    # Pydantic shortens long values, so a leaked key may appear only partially.
+    # Check that the raw input is not shown at all.
+    message = str(exc_info.value)
+    assert "lastfm_api_key" in message
+    assert "input_value" not in message
