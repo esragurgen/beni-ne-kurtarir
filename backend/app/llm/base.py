@@ -16,3 +16,7 @@ class LLMProvider(Protocol):
     async def analyze(self, text: str) -> EmotionAnalysis:
         """Analyze the user's text and return a validated result."""
         ...
+
+
+class LLMBlockedError(LLMError):
+    """Raised when the provider refuses to answer, for example for safety reasons."""
