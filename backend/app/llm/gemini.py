@@ -1,3 +1,5 @@
+import asyncio
+
 from google import genai
 from google.genai import errors, types
 from pydantic import ValidationError
@@ -8,6 +10,12 @@ from app.schemas.analysis import EmotionAnalysis
 
 # One normal attempt plus one retry when the answer does not match the schema.
 MAX_ATTEMPTS = 2
+
+# Longest time to wait for one answer, including Gemini's own retry below.
+REQUEST_TIMEOUT_SECONDS = 30
+
+# Gemini retries once by itself when it is temporarily unavailable.
+TEMPORARY_ERROR_RETRY = types.HttpRetryOptions(attempts=2, http_status_codes=[503, 504])
 
 # Finish reasons that mean the model refused to answer.
 BLOCKED_FINISH_REASONS = {
@@ -28,14 +36,18 @@ class GeminiProvider:
             system_instruction=ANALYSIS_SYSTEM_PROMPT,
             response_mime_type="application/json",
             response_schema=EmotionAnalysis,
+            http_options=types.HttpOptions(retry_options=TEMPORARY_ERROR_RETRY),
         )
 
     async def analyze(self, text: str) -> EmotionAnalysis:
         for _ in range(MAX_ATTEMPTS):
             try:
-                response = await self._client.aio.models.generate_content(
-                    model=self._model, contents=text, config=self._config
-                )
+                async with asyncio.timeout(REQUEST_TIMEOUT_SECONDS):
+                    response = await self._client.aio.models.generate_content(
+                        model=self._model, contents=text, config=self._config
+                    )
+            except TimeoutError as error:
+                raise LLMError("Gemini did not answer in time") from error
             except errors.APIError as error:
                 raise LLMError(f"Gemini request failed ({error.code})") from error
 

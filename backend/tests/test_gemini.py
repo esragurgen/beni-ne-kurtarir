@@ -1,9 +1,11 @@
+import asyncio
 import json
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from google.genai import errors, types
 
+from app.llm import gemini
 from app.llm.base import LLMBlockedError, LLMError
 from app.llm.gemini import GeminiProvider
 from app.schemas.analysis import Emotion
@@ -138,3 +140,30 @@ async def test_error_message_does_not_contain_user_text() -> None:
         await provider.analyze(USER_TEXT)
 
     assert USER_TEXT not in str(exc_info.value)
+
+
+async def test_request_retries_temporary_errors_once() -> None:
+    provider, generate = make_provider(answer(VALID_ANSWER))
+
+    await provider.analyze(USER_TEXT)
+
+    assert generate.await_args is not None
+    retry = generate.await_args.kwargs["config"].http_options.retry_options
+    assert retry.attempts == 2
+    assert retry.http_status_codes == [503, 504]
+
+
+async def test_slow_answer_raises_error_without_retry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def never_answers(**kwargs: object) -> None:
+        await asyncio.sleep(10)
+
+    monkeypatch.setattr(gemini, "REQUEST_TIMEOUT_SECONDS", 0.01)
+    provider, generate = make_provider()
+    generate.side_effect = never_answers
+
+    with pytest.raises(LLMError):
+        await provider.analyze(USER_TEXT)
+
+    generate.assert_awaited_once()
