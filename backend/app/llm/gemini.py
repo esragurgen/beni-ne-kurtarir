@@ -1,5 +1,6 @@
 import asyncio
 
+import httpx2
 from google import genai
 from google.genai import errors, types
 from pydantic import ValidationError
@@ -50,6 +51,9 @@ class GeminiProvider:
                 raise LLMError("Gemini did not answer in time") from error
             except errors.APIError as error:
                 raise LLMError(f"Gemini request failed ({error.code})") from error
+            except httpx2.TransportError as error:
+                # Network problems, e.g. no internet. google-genai uses httpx2.
+                raise LLMError("Could not reach Gemini") from error
 
             if _is_blocked(response):
                 raise LLMBlockedError("Gemini refused to analyze the text")

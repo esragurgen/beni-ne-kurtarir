@@ -2,6 +2,7 @@ import asyncio
 import json
 from unittest.mock import AsyncMock, MagicMock
 
+import httpx2
 import pytest
 from google.genai import errors, types
 
@@ -130,6 +131,16 @@ async def test_api_error_raises_error_without_retry() -> None:
 
     assert not isinstance(exc_info.value, LLMBlockedError)
     assert "429" in str(exc_info.value)
+    generate.assert_awaited_once()
+
+
+async def test_network_error_raises_error_without_retry() -> None:
+    provider, generate = make_provider(httpx2.ConnectError("connection refused"))
+
+    with pytest.raises(LLMError) as exc_info:
+        await provider.analyze(USER_TEXT)
+
+    assert not isinstance(exc_info.value, LLMBlockedError)
     generate.assert_awaited_once()
 
 
