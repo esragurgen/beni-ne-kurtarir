@@ -1,0 +1,30 @@
+import logging
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, status
+
+from app.llm.base import LLMError, LLMProvider
+from app.llm.factory import get_llm_provider
+from app.pipeline.analysis import run_analysis
+from app.schemas.api import AnalyzeRequest, AnalyzeResponse
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter()
+
+
+@router.post("/analyze")
+async def analyze(
+    body: AnalyzeRequest,
+    llm: Annotated[LLMProvider, Depends(get_llm_provider)],
+) -> AnalyzeResponse:
+    """Analyze the user's text. Returns an analysis or a support answer."""
+    try:
+        return await run_analysis(body.text, llm)
+    except LLMError as error:
+        # LLMError messages never contain the user's text, so this is safe to log.
+        logger.warning("Analysis failed: %s", error)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="analysis_unavailable",
+        ) from error

@@ -1,0 +1,84 @@
+from collections.abc import Iterator
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.llm.base import LLMBlockedError, LLMError
+from app.llm.factory import get_llm_provider
+from app.main import app
+from app.schemas.analysis import EmotionAnalysis
+from app.schemas.api import MAX_TEXT_LENGTH
+from tests.fakes import FakeLLM, make_analysis
+
+USER_TEXT = "bugün hiçbir şey yolunda gitmedi"
+
+
+@pytest.fixture(autouse=True)
+def clear_overrides() -> Iterator[None]:
+    """Remove fake dependencies after each test so they do not leak."""
+    yield
+    app.dependency_overrides.clear()
+
+
+def client_with(llm: FakeLLM) -> TestClient:
+    """Return a test client whose /analyze uses the fake LLM."""
+    app.dependency_overrides[get_llm_provider] = lambda: llm
+    return TestClient(app)
+
+
+def test_analysis_is_returned() -> None:
+    llm = FakeLLM(make_analysis())
+
+    response = client_with(llm).post("/analyze", json={"text": USER_TEXT})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["type"] == "analysis"
+    assert body["analysis"]["summary"] == "Zor bir gün geçirmişsin."
+
+
+def test_text_is_stripped_before_analysis() -> None:
+    llm = FakeLLM(make_analysis())
+
+    client_with(llm).post("/analyze", json={"text": f"  {USER_TEXT} \n"})
+
+    assert llm.received == [USER_TEXT]
+
+
+@pytest.mark.parametrize(
+    "result",
+    [make_analysis(risk_flag=True), LLMBlockedError("blocked")],
+    ids=["risk_flag", "blocked"],
+)
+def test_crisis_returns_only_support(result: EmotionAnalysis | Exception) -> None:
+    llm = FakeLLM(result)
+
+    response = client_with(llm).post("/analyze", json={"text": USER_TEXT})
+
+    assert response.status_code == 200
+    assert response.json() == {"type": "support"}
+
+
+def test_llm_error_returns_503_without_user_text(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    llm = FakeLLM(LLMError("Could not reach Gemini"))
+
+    response = client_with(llm).post("/analyze", json={"text": USER_TEXT})
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "analysis_unavailable"}
+    assert "Could not reach Gemini" in caplog.text  # the failure is logged
+    assert USER_TEXT not in caplog.text  # but never the user's text
+
+
+@pytest.mark.parametrize(
+    "text", ["", "   ", "a" * (MAX_TEXT_LENGTH + 1)], ids=["empty", "spaces", "long"]
+)
+def test_invalid_text_is_rejected_before_analysis(text: str) -> None:
+    llm = FakeLLM(make_analysis())
+
+    response = client_with(llm).post("/analyze", json={"text": text})
+
+    assert response.status_code == 422
+    assert llm.received == []
