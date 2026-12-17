@@ -37,6 +37,12 @@ class SupportResponse(BaseModel):
     type: Literal["support"] = "support"
 
 
+class ErrorResponse(BaseModel):
+    """Answer when the analysis cannot be done right now (HTTP 503)."""
+
+    detail: Literal["analysis_unavailable"]
+
+
 # One of the two answers; the "type" field tells which one it is.
 AnalyzeResponse = Annotated[
     AnalysisResponse | SupportResponse, Field(discriminator="type")

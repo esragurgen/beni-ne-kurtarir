@@ -6,14 +6,22 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from app.llm.base import LLMError, LLMProvider
 from app.llm.factory import get_llm_provider
 from app.pipeline.analysis import run_analysis
-from app.schemas.api import AnalyzeRequest, AnalyzeResponse
+from app.schemas.api import AnalyzeRequest, AnalyzeResponse, ErrorResponse
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
 
-@router.post("/analyze")
+@router.post(
+    "/analyze",
+    responses={
+        status.HTTP_503_SERVICE_UNAVAILABLE: {
+            "model": ErrorResponse,
+            "description": "The analysis cannot be done right now. Try again later.",
+        }
+    },
+)
 async def analyze(
     body: AnalyzeRequest,
     llm: Annotated[LLMProvider, Depends(get_llm_provider)],

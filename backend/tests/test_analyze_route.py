@@ -7,7 +7,7 @@ from app.llm.base import LLMBlockedError, LLMError
 from app.llm.factory import get_llm_provider
 from app.main import app
 from app.schemas.analysis import EmotionAnalysis
-from app.schemas.api import MAX_TEXT_LENGTH
+from app.schemas.api import MAX_TEXT_LENGTH, ErrorResponse
 from tests.fakes import FakeLLM, make_analysis
 
 USER_TEXT = "bugün hiçbir şey yolunda gitmedi"
@@ -70,6 +70,24 @@ def test_llm_error_returns_503_without_user_text(
     assert response.json() == {"detail": "analysis_unavailable"}
     assert "Could not reach Gemini" in caplog.text  # the failure is logged
     assert USER_TEXT not in caplog.text  # but never the user's text
+
+
+def test_503_body_matches_documented_model() -> None:
+    llm = FakeLLM(LLMError("Could not reach Gemini"))
+
+    response = client_with(llm).post("/analyze", json={"text": USER_TEXT})
+
+    # Fails if the route and the documented model drift apart.
+    ErrorResponse.model_validate(response.json())
+
+
+def test_503_is_documented_in_openapi() -> None:
+    schema = TestClient(app).get("/openapi.json").json()
+
+    responses = schema["paths"]["/analyze"]["post"]["responses"]
+    assert "503" in responses
+    content = responses["503"]["content"]["application/json"]
+    assert content["schema"]["$ref"].endswith("/ErrorResponse")
 
 
 @pytest.mark.parametrize(
