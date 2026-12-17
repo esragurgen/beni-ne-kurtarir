@@ -1,7 +1,6 @@
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
-from app.schemas.analysis import Emotion, EmotionAnalysis, Energy, Need
 from app.schemas.api import (
     MAX_TEXT_LENGTH,
     AnalysisResponse,
@@ -9,16 +8,9 @@ from app.schemas.api import (
     AnalyzeResponse,
     SupportResponse,
 )
+from tests.fakes import make_analysis
 
-ANALYSIS = EmotionAnalysis(
-    primary_emotion=Emotion.SADNESS,
-    secondary_emotions=[],
-    intensity=5,
-    energy=Energy.LOW,
-    need=Need.COMFORT,
-    summary="Bugün biraz yorgunsun.",
-    risk_flag=False,
-)
+ANALYSIS = make_analysis()
 
 
 def test_request_strips_whitespace() -> None:

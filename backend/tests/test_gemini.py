@@ -10,20 +10,11 @@ from app.llm import gemini
 from app.llm.base import LLMBlockedError, LLMError
 from app.llm.gemini import GeminiProvider
 from app.schemas.analysis import Emotion
+from tests.fakes import ANALYSIS_DATA
 
 pytestmark = pytest.mark.anyio
 
-VALID_ANSWER = json.dumps(
-    {
-        "primary_emotion": "sadness",
-        "secondary_emotions": ["loneliness"],
-        "intensity": 6,
-        "energy": "low",
-        "need": "comfort",
-        "summary": "Bugün biraz yalnız hissediyorsun.",
-        "risk_flag": False,
-    }
-)
+VALID_ANSWER = json.dumps(ANALYSIS_DATA)
 USER_TEXT = "private user text"
 
 

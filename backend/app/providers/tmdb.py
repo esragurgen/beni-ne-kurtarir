@@ -1,5 +1,9 @@
+from typing import NamedTuple
+
 import httpx
 from pydantic import BaseModel, ValidationError
+
+from app.schemas.analysis import FilmGenre
 
 BASE_URL = "https://api.themoviedb.org/3"
 
@@ -25,6 +29,36 @@ class Genre(BaseModel):
 
 class _GenreList(BaseModel):
     genres: list[Genre]
+
+
+class GenreIds(NamedTuple):
+    """TMDb genre ids of one FilmGenre. tv is None when TV has no such genre."""
+
+    movie: int
+    tv: int | None
+
+
+# Checked against the live lists with: uv run python -m scripts.try_tmdb
+FILM_GENRE_IDS: dict[FilmGenre, GenreIds] = {
+    FilmGenre.ACTION: GenreIds(movie=28, tv=10759),  # TV: "Action & Adventure"
+    FilmGenre.ADVENTURE: GenreIds(movie=12, tv=10759),
+    FilmGenre.ANIMATION: GenreIds(movie=16, tv=16),
+    FilmGenre.COMEDY: GenreIds(movie=35, tv=35),
+    FilmGenre.CRIME: GenreIds(movie=80, tv=80),
+    FilmGenre.DOCUMENTARY: GenreIds(movie=99, tv=99),
+    FilmGenre.DRAMA: GenreIds(movie=18, tv=18),
+    FilmGenre.FAMILY: GenreIds(movie=10751, tv=10751),
+    FilmGenre.FANTASY: GenreIds(movie=14, tv=10765),  # TV: "Sci-Fi & Fantasy"
+    FilmGenre.SCIENCE_FICTION: GenreIds(movie=878, tv=10765),
+    FilmGenre.MYSTERY: GenreIds(movie=9648, tv=9648),
+    FilmGenre.THRILLER: GenreIds(movie=53, tv=None),
+    FilmGenre.HORROR: GenreIds(movie=27, tv=None),
+    FilmGenre.ROMANCE: GenreIds(movie=10749, tv=None),
+    FilmGenre.HISTORY: GenreIds(movie=36, tv=None),
+    FilmGenre.MUSIC: GenreIds(movie=10402, tv=None),
+    FilmGenre.WAR: GenreIds(movie=10752, tv=10768),  # TV: "War & Politics"
+    FilmGenre.WESTERN: GenreIds(movie=37, tv=37),
+}
 
 
 def create_http_client(

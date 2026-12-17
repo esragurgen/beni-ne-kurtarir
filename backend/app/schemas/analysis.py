@@ -38,6 +38,54 @@ class Need(StrEnum):
     INSPIRATION = "inspiration"
 
 
+class FilmGenre(StrEnum):
+    """Hand-picked movie and TV genres; see FILM_GENRE_IDS for their TMDb ids."""
+
+    ACTION = "action"
+    ADVENTURE = "adventure"
+    ANIMATION = "animation"
+    COMEDY = "comedy"
+    CRIME = "crime"
+    DOCUMENTARY = "documentary"
+    DRAMA = "drama"
+    FAMILY = "family"
+    FANTASY = "fantasy"
+    SCIENCE_FICTION = "science_fiction"
+    MYSTERY = "mystery"
+    THRILLER = "thriller"
+    HORROR = "horror"
+    ROMANCE = "romance"
+    HISTORY = "history"
+    MUSIC = "music"
+    WAR = "war"
+    WESTERN = "western"
+
+
+class TitleKind(StrEnum):
+    MOVIE = "movie"
+    TV = "tv"
+
+
+class TitleSuggestion(BaseModel):
+    """A concrete movie or TV show the LLM suggests; checked on TMDb later."""
+
+    title: str = Field(min_length=1)  # original, untranslated title
+    year: int = Field(ge=1888)  # first film ever made: 1888
+    kind: TitleKind
+
+
+class FilmSuggestions(BaseModel):
+    """Movie and TV part of the analysis."""
+
+    genres: list[FilmGenre] = Field(min_length=1, max_length=3)
+    titles: list[TitleSuggestion] = Field(min_length=3, max_length=5)
+
+    @model_validator(mode="after")
+    def drop_duplicate_genres(self) -> Self:
+        self.genres = list(dict.fromkeys(self.genres))
+        return self
+
+
 class EmotionAnalysis(BaseModel):
     """Structured result of analyzing the user's text."""
 
@@ -50,6 +98,7 @@ class EmotionAnalysis(BaseModel):
     need: Need
     summary: str = Field(min_length=1)
     risk_flag: bool
+    film: FilmSuggestions
 
     @model_validator(mode="after")
     def clean_secondary_emotions(self) -> Self:

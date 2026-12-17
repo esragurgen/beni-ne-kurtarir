@@ -1,12 +1,23 @@
 import pytest
 
 from app.llm.prompts import ANALYSIS_SYSTEM_PROMPT
-from app.schemas.analysis import EmotionAnalysis, Need
+from app.schemas.analysis import (
+    EmotionAnalysis,
+    FilmSuggestions,
+    Need,
+    TitleSuggestion,
+)
+
+ALL_FIELDS = [
+    *EmotionAnalysis.model_fields,
+    *FilmSuggestions.model_fields,
+    *TitleSuggestion.model_fields,
+]
 
 
-@pytest.mark.parametrize("field", EmotionAnalysis.model_fields)
+@pytest.mark.parametrize("field", ALL_FIELDS)
 def test_analysis_prompt_explains_every_field(field: str) -> None:
-    assert field in ANALYSIS_SYSTEM_PROMPT
+    assert f"{field}:" in ANALYSIS_SYSTEM_PROMPT
 
 
 @pytest.mark.parametrize("need", list(Need))
