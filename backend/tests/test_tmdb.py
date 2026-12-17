@@ -4,7 +4,14 @@ from collections.abc import Callable
 import httpx
 import pytest
 
-from app.providers.tmdb import Genre, TMDbClient, TMDbError, create_http_client
+from app.providers.tmdb import (
+    FILM_GENRE_IDS,
+    Genre,
+    TMDbClient,
+    TMDbError,
+    create_http_client,
+)
+from app.schemas.analysis import FilmGenre
 
 pytestmark = pytest.mark.anyio
 
@@ -97,3 +104,7 @@ async def test_unexpected_answer_raises_tmdb_error(content: bytes) -> None:
 
     with pytest.raises(TMDbError):
         await make_client(handler).movie_genres()
+
+
+def test_every_film_genre_has_tmdb_ids() -> None:
+    assert set(FILM_GENRE_IDS) == set(FilmGenre)

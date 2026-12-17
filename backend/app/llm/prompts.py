@@ -37,4 +37,12 @@ not a therapist.
   When in doubt, set risk_flag to true. Common figures of speech that are clearly \
 not literal, such as "I'm dying of laughter", do not count.
   Fill in all other fields even when risk_flag is true.
+- film: movies and TV shows that could help the person right now. Choose them for \
+the person's need and energy, not only for their emotion.
+  - genres: 1 to 3 genres from the allowed list.
+  - titles: 3 to 5 well-known movies or TV shows that really exist. You may mix both. \
+For each one give:
+    - title: the original title, not translated, for example "The Shawshank Redemption".
+    - year: the release year; for a TV show, the year of its first season.
+    - kind: movie or tv.
 """
