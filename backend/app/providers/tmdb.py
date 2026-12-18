@@ -78,6 +78,7 @@ class _Result(BaseModel):
     overview: str = ""
     poster_path: str | None = None
     vote_average: float = 0
+    genre_ids: list[int] = []
 
 
 class _MovieResult(_Result):
@@ -98,6 +99,10 @@ class _MoviePage(BaseModel):
 
 class _TvPage(BaseModel):
     results: list[_TvResult]
+
+
+def _join(ids: list[int]) -> str:
+    return ",".join(str(i) for i in ids)
 
 
 def _year(date: str) -> int | None:
@@ -121,6 +126,7 @@ def _candidate(result: _MovieResult | _TvResult, from_llm: bool) -> FilmCandidat
         overview=result.overview,
         image_url=poster,
         rating=result.vote_average,
+        genre_ids=result.genre_ids,
         from_llm=from_llm,
     )
 
@@ -178,17 +184,27 @@ class TMDbClient:
         self,
         genre_ids: list[int],
         kind: TitleKind,
+        without_genre_ids: list[int] | None = None,
+        max_runtime: int | None = None,
         language: str = DEFAULT_LANGUAGE,
     ) -> list[FilmCandidate]:
-        """Return popular, well-rated titles that have all of the genres."""
+        """Return popular, well-rated titles that have all of the genres.
+
+        Titles with any of without_genre_ids are left out. max_runtime is in
+        minutes; for TV it limits the length of an episode.
+        """
         params = {
-            "with_genres": ",".join(str(genre_id) for genre_id in genre_ids),  # AND
+            "with_genres": _join(genre_ids),  # AND: all of them
             "sort_by": "popularity.desc",
             "vote_average.gte": DISCOVER_MIN_RATING,
             "vote_count.gte": DISCOVER_MIN_VOTES,
             "include_adult": "false",
             "language": language,
         }
+        if without_genre_ids:
+            params["without_genres"] = _join(without_genre_ids)  # any of them
+        if max_runtime is not None:
+            params["with_runtime.lte"] = str(max_runtime)
         results = await self._results(f"/discover/{kind}", params, kind)
         return [_candidate(result, from_llm=False) for result in results]
 
