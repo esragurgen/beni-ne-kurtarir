@@ -180,9 +180,9 @@ class TMDbClient:
         kind: TitleKind,
         language: str = DEFAULT_LANGUAGE,
     ) -> list[FilmCandidate]:
-        """Return popular, well-rated titles that have any of the genres."""
+        """Return popular, well-rated titles that have all of the genres."""
         params = {
-            "with_genres": "|".join(str(genre_id) for genre_id in genre_ids),  # OR
+            "with_genres": ",".join(str(genre_id) for genre_id in genre_ids),  # AND
             "sort_by": "popularity.desc",
             "vote_average.gte": DISCOVER_MIN_RATING,
             "vote_count.gte": DISCOVER_MIN_VOTES,

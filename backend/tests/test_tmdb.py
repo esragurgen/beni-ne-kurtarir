@@ -208,7 +208,7 @@ async def test_discover_sends_genres_and_quality_filters() -> None:
 
     params = requests[0].url.params
     assert requests[0].url.path == "/3/discover/movie"
-    assert params["with_genres"] == "35|18"
+    assert params["with_genres"] == "35,18"  # AND: both genres
     assert params["vote_average.gte"] == "7"
     assert params["vote_count.gte"] == "500"
     assert [c.tmdb_id for c in found] == [194]

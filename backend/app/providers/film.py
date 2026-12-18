@@ -11,6 +11,9 @@ logger = logging.getLogger(__name__)
 
 MAX_CANDIDATES = 10
 
+# When fewer titles have all the genres, also search the most important genre alone.
+MIN_GENRE_RESULTS = 5
+
 
 class FilmProvider:
     """ContentProvider for movies and TV shows, backed by TMDb."""
@@ -33,9 +36,9 @@ class FilmProvider:
         tv_ids = [FILM_GENRE_IDS[genre].tv for genre in film.genres]
         tv_ids_known = list(dict.fromkeys(i for i in tv_ids if i is not None))
 
-        discover_movies = _skip_errors(self._tmdb.discover(movie_ids, TitleKind.MOVIE))
+        discover_movies = _skip_errors(self._by_genre(movie_ids, TitleKind.MOVIE))
         discover_tv = (
-            _skip_errors(self._tmdb.discover(tv_ids_known, TitleKind.TV))
+            _skip_errors(self._by_genre(tv_ids_known, TitleKind.TV))
             if tv_ids_known
             else _nothing()
         )
@@ -48,6 +51,15 @@ class FilmProvider:
         # Alternate movies and shows so one kind does not fill the whole list.
         by_genre = [c for c in chain(*zip_longest(movies or [], shows or [])) if c]
         return _unique(verified + by_genre)[:MAX_CANDIDATES]
+
+    async def _by_genre(
+        self, genre_ids: list[int], kind: TitleKind
+    ) -> list[FilmCandidate]:
+        """Titles with all the genres; topped up with the first genre if too few."""
+        found = await self._tmdb.discover(genre_ids, kind)
+        if len(found) < MIN_GENRE_RESULTS and len(genre_ids) > 1:
+            found += await self._tmdb.discover(genre_ids[:1], kind)
+        return found
 
 
 async def _skip_errors[T](request: Awaitable[T]) -> T | None:

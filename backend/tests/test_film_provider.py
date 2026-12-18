@@ -4,7 +4,7 @@ import httpx
 import pytest
 
 from app.providers.base import ContentProvider
-from app.providers.film import MAX_CANDIDATES, FilmProvider
+from app.providers.film import MAX_CANDIDATES, MIN_GENRE_RESULTS, FilmProvider
 from app.providers.tmdb import TMDbClient, create_http_client
 from app.schemas.analysis import EmotionAnalysis
 from tests.fakes import ANALYSIS_DATA, make_analysis
@@ -46,10 +46,13 @@ class FakeTMDb:
     def __init__(self, failing: set[str] | None = None) -> None:
         self.failing = failing or set()  # paths that answer 500
         self.paths: list[str] = []
+        self.genre_queries: list[tuple[str, str]] = []  # (path, with_genres)
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path.removeprefix("/3")
         self.paths.append(path)
+        if path.startswith("/discover/"):
+            self.genre_queries.append((path, request.url.params["with_genres"]))
         query = request.url.params.get("query", "")
         if path in self.failing or query in self.failing:
             return httpx.Response(500)
@@ -143,3 +146,25 @@ async def test_tmdb_down_returns_empty_list() -> None:
     provider = FilmProvider(TMDbClient(http))
 
     assert await provider.search_candidates(make_analysis()) == []
+
+
+async def test_few_genre_results_add_first_genre_alone() -> None:
+    tmdb = FakeTMDb()  # discover answers fewer than MIN_GENRE_RESULTS titles
+
+    await make_provider(tmdb).search_candidates(make_analysis())  # comedy, drama
+
+    movie_queries = [g for path, g in tmdb.genre_queries if path == "/discover/movie"]
+    assert movie_queries == ["35,18", "35"]
+
+
+async def test_enough_genre_results_need_no_second_search(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    many = [movie(100 + i, f"Movie {i}", 2000) for i in range(MIN_GENRE_RESULTS)]
+    monkeypatch.setattr(f"{__name__}.DISCOVER_MOVIES", many)
+    tmdb = FakeTMDb()
+
+    await make_provider(tmdb).search_candidates(make_analysis())
+
+    movie_queries = [g for path, g in tmdb.genre_queries if path == "/discover/movie"]
+    assert movie_queries == ["35,18"]
