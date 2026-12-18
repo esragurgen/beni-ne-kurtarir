@@ -1,0 +1,22 @@
+from pydantic import BaseModel
+
+from app.schemas.analysis import TitleKind
+
+
+class Candidate(BaseModel):
+    """Fields that every content candidate has, whatever its category."""
+
+    title: str  # in the user's language when the source has it
+    year: int | None
+    image_url: str | None
+
+
+class FilmCandidate(Candidate):
+    """A movie or TV show that exists on TMDb."""
+
+    tmdb_id: int
+    kind: TitleKind
+    original_title: str
+    overview: str
+    rating: float  # TMDb average vote, 0-10
+    from_llm: bool  # True if the LLM suggested it, False if found by genre

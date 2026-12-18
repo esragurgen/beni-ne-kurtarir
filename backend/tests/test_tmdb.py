@@ -11,7 +11,7 @@ from app.providers.tmdb import (
     TMDbError,
     create_http_client,
 )
-from app.schemas.analysis import FilmGenre
+from app.schemas.analysis import FilmGenre, TitleKind
 
 pytestmark = pytest.mark.anyio
 
@@ -108,3 +108,115 @@ async def test_unexpected_answer_raises_tmdb_error(content: bytes) -> None:
 
 def test_every_film_genre_has_tmdb_ids() -> None:
     assert set(FILM_GENRE_IDS) == set(FilmGenre)
+
+
+# --- search_title and discover ---
+
+MOVIE = {
+    "id": 194,
+    "title": "Amelie",
+    "original_title": "Le Fabuleux Destin d'Amélie Poulain",
+    "release_date": "2001-04-25",
+    "overview": "Paris'te utangaç bir garson...",
+    "poster_path": "/amelie.jpg",
+    "vote_average": 7.9,
+}
+SHOW = {
+    "id": 97546,
+    "name": "Ted Lasso",
+    "original_name": "Ted Lasso",
+    "first_air_date": "2020-08-14",
+    "vote_average": 8.4,
+}
+
+
+def results(*items: dict[str, object]) -> Handler:
+    return answer_with({"results": list(items)})
+
+
+async def test_search_title_returns_candidate() -> None:
+    client = make_client(results(MOVIE))
+
+    found = await client.search_title("Amelie", 2001, TitleKind.MOVIE)
+
+    assert found is not None
+    assert found.tmdb_id == 194
+    assert found.title == "Amelie"
+    assert found.year == 2001
+    assert found.image_url == "https://image.tmdb.org/t/p/w500/amelie.jpg"
+    assert found.from_llm is True
+
+
+async def test_search_title_reads_tv_fields() -> None:
+    found = await make_client(results(SHOW)).search_title(
+        "Ted Lasso", 2020, TitleKind.TV
+    )
+
+    assert found is not None
+    assert found.kind is TitleKind.TV
+    assert found.original_title == "Ted Lasso"
+    assert found.image_url is None  # no poster_path
+
+
+async def test_search_title_sends_query_to_right_path() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json={"results": []})
+
+    await make_client(handler).search_title("Ted Lasso", 2020, TitleKind.TV)
+
+    assert requests[0].url.path == "/3/search/tv"
+    assert requests[0].url.params["query"] == "Ted Lasso"
+
+
+@pytest.mark.parametrize(("year", "found"), [(2000, True), (2002, True), (2003, False)])
+async def test_search_title_allows_one_year_difference(year: int, found: bool) -> None:
+    result = await make_client(results(MOVIE)).search_title(
+        "Amelie", year, TitleKind.MOVIE
+    )
+
+    assert (result is not None) is found
+
+
+async def test_search_title_skips_results_with_other_years() -> None:
+    remake = MOVIE | {"id": 1, "release_date": "2019-01-01"}
+    unknown_date = MOVIE | {"id": 2, "release_date": ""}
+    client = make_client(results(remake, unknown_date, MOVIE))
+
+    found = await client.search_title("Amelie", 2001, TitleKind.MOVIE)
+
+    assert found is not None
+    assert found.tmdb_id == 194
+
+
+async def test_search_title_returns_none_when_not_found() -> None:
+    client = make_client(results())
+
+    assert await client.search_title("No Such Film", 2001, TitleKind.MOVIE) is None
+
+
+async def test_discover_sends_genres_and_quality_filters() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json={"results": [MOVIE]})
+
+    found = await make_client(handler).discover([35, 18], TitleKind.MOVIE)
+
+    params = requests[0].url.params
+    assert requests[0].url.path == "/3/discover/movie"
+    assert params["with_genres"] == "35|18"
+    assert params["vote_average.gte"] == "7"
+    assert params["vote_count.gte"] == "500"
+    assert [c.tmdb_id for c in found] == [194]
+    assert found[0].from_llm is False
+
+
+async def test_unexpected_search_answer_raises_tmdb_error() -> None:
+    client = make_client(answer_with({"results": [{"id": "not a number"}]}))
+
+    with pytest.raises(TMDbError):
+        await client.search_title("Amelie", 2001, TitleKind.MOVIE)

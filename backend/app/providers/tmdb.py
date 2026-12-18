@@ -3,14 +3,23 @@ from typing import NamedTuple
 import httpx
 from pydantic import BaseModel, ValidationError
 
-from app.schemas.analysis import FilmGenre
+from app.schemas.analysis import FilmGenre, TitleKind
+from app.schemas.candidate import FilmCandidate
 
 BASE_URL = "https://api.themoviedb.org/3"
+IMAGE_BASE_URL = "https://image.tmdb.org/t/p/w500"
 
 # Longest time to wait for one TMDb answer.
 REQUEST_TIMEOUT_SECONDS = 10
 
 DEFAULT_LANGUAGE = "tr-TR"
+
+# A suggested year may be off by one (e.g. festival vs. cinema release).
+YEAR_TOLERANCE = 1
+
+# Only well-known, well-rated titles are found by genre.
+DISCOVER_MIN_RATING = "7"
+DISCOVER_MIN_VOTES = "500"
 
 
 class TMDbError(Exception):
@@ -61,6 +70,61 @@ FILM_GENRE_IDS: dict[FilmGenre, GenreIds] = {
 }
 
 
+# --- TMDb answer shapes (only the fields we use) ---
+
+
+class _Result(BaseModel):
+    id: int
+    overview: str = ""
+    poster_path: str | None = None
+    vote_average: float = 0
+
+
+class _MovieResult(_Result):
+    title: str
+    original_title: str
+    release_date: str = ""  # "YYYY-MM-DD", or "" when unknown
+
+
+class _TvResult(_Result):
+    name: str
+    original_name: str
+    first_air_date: str = ""
+
+
+class _MoviePage(BaseModel):
+    results: list[_MovieResult]
+
+
+class _TvPage(BaseModel):
+    results: list[_TvResult]
+
+
+def _year(date: str) -> int | None:
+    return int(date[:4]) if date[:4].isdigit() else None
+
+
+def _candidate(result: _MovieResult | _TvResult, from_llm: bool) -> FilmCandidate:
+    if isinstance(result, _MovieResult):
+        kind, title, original = TitleKind.MOVIE, result.title, result.original_title
+        year = _year(result.release_date)
+    else:
+        kind, title, original = TitleKind.TV, result.name, result.original_name
+        year = _year(result.first_air_date)
+    poster = f"{IMAGE_BASE_URL}{result.poster_path}" if result.poster_path else None
+    return FilmCandidate(
+        tmdb_id=result.id,
+        kind=kind,
+        title=title,
+        original_title=original,
+        year=year,
+        overview=result.overview,
+        image_url=poster,
+        rating=result.vote_average,
+        from_llm=from_llm,
+    )
+
+
 def create_http_client(
     token: str, transport: httpx.AsyncBaseTransport | None = None
 ) -> httpx.AsyncClient:
@@ -88,10 +152,61 @@ class TMDbClient:
     async def tv_genres(self, language: str = DEFAULT_LANGUAGE) -> list[Genre]:
         return await self._genres("/genre/tv/list", language)
 
+    async def search_title(
+        self,
+        title: str,
+        year: int,
+        kind: TitleKind,
+        language: str = DEFAULT_LANGUAGE,
+    ) -> FilmCandidate | None:
+        """Find a suggested title on TMDb. Returns None if it does not exist.
+
+        The first result (TMDb sorts by relevance) whose year is close enough wins.
+        """
+        params = {"query": title, "language": language, "include_adult": "false"}
+        for result in await self._results(f"/search/{kind}", params, kind):
+            found = _year(
+                result.release_date
+                if isinstance(result, _MovieResult)
+                else result.first_air_date
+            )
+            if found is not None and abs(found - year) <= YEAR_TOLERANCE:
+                return _candidate(result, from_llm=True)
+        return None
+
+    async def discover(
+        self,
+        genre_ids: list[int],
+        kind: TitleKind,
+        language: str = DEFAULT_LANGUAGE,
+    ) -> list[FilmCandidate]:
+        """Return popular, well-rated titles that have any of the genres."""
+        params = {
+            "with_genres": "|".join(str(genre_id) for genre_id in genre_ids),  # OR
+            "sort_by": "popularity.desc",
+            "vote_average.gte": DISCOVER_MIN_RATING,
+            "vote_count.gte": DISCOVER_MIN_VOTES,
+            "include_adult": "false",
+            "language": language,
+        }
+        results = await self._results(f"/discover/{kind}", params, kind)
+        return [_candidate(result, from_llm=False) for result in results]
+
     async def _genres(self, path: str, language: str) -> list[Genre]:
         body = await self._get(path, params={"language": language})
         try:
             return _GenreList.model_validate_json(body).genres
+        except ValidationError as error:
+            raise TMDbError(f"Unexpected answer from TMDb ({path})") from error
+
+    async def _results(
+        self, path: str, params: dict[str, str], kind: TitleKind
+    ) -> list[_MovieResult] | list[_TvResult]:
+        body = await self._get(path, params)
+        try:
+            if kind is TitleKind.MOVIE:
+                return _MoviePage.model_validate_json(body).results
+            return _TvPage.model_validate_json(body).results
         except ValidationError as error:
             raise TMDbError(f"Unexpected answer from TMDb ({path})") from error
 
