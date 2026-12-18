@@ -19,4 +19,5 @@ class FilmCandidate(Candidate):
     original_title: str
     overview: str
     rating: float  # TMDb average vote, 0-10
+    genre_ids: list[int]  # TMDb genre ids (movie and TV ids differ)
     from_llm: bool  # True if the LLM suggested it, False if found by genre

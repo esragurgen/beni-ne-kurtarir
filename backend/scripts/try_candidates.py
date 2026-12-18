@@ -8,11 +8,15 @@ Uses the TMDb token in .env. Gemini is not called: the analysis below is fixed.
 """
 
 import asyncio
+import io
+import sys
 
 from app.config import get_settings
 from app.providers.film import FilmProvider
 from app.providers.tmdb import TMDbClient, create_http_client
+from app.rules.film import film_rules
 from app.schemas.analysis import EmotionAnalysis
+from app.schemas.answers import Direction, TimeBudget, UserAnswers
 from tests.fakes import ANALYSIS_DATA
 
 ANALYSIS = EmotionAnalysis.model_validate(
@@ -32,16 +36,31 @@ ANALYSIS = EmotionAnalysis.model_validate(
 )
 
 
-async def main() -> None:
-    token = get_settings().tmdb_read_access_token.get_secret_value()
-    async with create_http_client(token) as http:
-        candidates = await FilmProvider(TMDbClient(http)).search_candidates(ANALYSIS)
+# The same analysis with different answers, to see what the rules change.
+ANSWERS = [
+    UserAnswers(direction=Direction.STAY, time=TimeBudget.EVENING),
+    UserAnswers(direction=Direction.LEAVE, time=TimeBudget.MEDIUM),
+    UserAnswers(direction=Direction.LEAVE, time=TimeBudget.SHORT),
+]
 
-    print("Suggested:", ", ".join(t.title for t in ANALYSIS.film.titles), "\n")
-    for c in candidates:
-        source = "LLM  " if c.from_llm else "genre"
-        print(f"[{source}] {c.kind:<5} {c.title} ({c.year}) - {c.original_title}")
-        print(f"        rating {c.rating}, poster: {'yes' if c.image_url else 'no'}")
+
+async def main() -> None:
+    if isinstance(sys.stdout, io.TextIOWrapper):  # Windows consoles default to cp1254
+        sys.stdout.reconfigure(encoding="utf-8")
+    token = get_settings().tmdb_read_access_token.get_secret_value()
+    print("Suggested:", ", ".join(t.title for t in ANALYSIS.film.titles))
+    print(f"Need: {ANALYSIS.need}, energy: {ANALYSIS.energy}")
+
+    async with create_http_client(token) as http:
+        provider = FilmProvider(TMDbClient(http))
+        for answers in ANSWERS:
+            rules = film_rules(ANALYSIS, answers)
+            print(f"\n=== {answers.direction} / {answers.time} ===")
+            print("Excluded:", ", ".join(sorted(rules.excluded_genres)))
+            print("Searched genres:", ", ".join(rules.genres))
+            for c in await provider.search_candidates(ANALYSIS, answers):
+                source = "LLM  " if c.from_llm else "genre"
+                print(f"[{source}] {c.kind:<5} {c.title} ({c.year})", c.genre_ids)
 
 
 if __name__ == "__main__":

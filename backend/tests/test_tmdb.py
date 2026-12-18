@@ -215,6 +215,53 @@ async def test_discover_sends_genres_and_quality_filters() -> None:
     assert found[0].from_llm is False
 
 
+async def test_discover_sends_no_exclusions_or_runtime_by_default() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json={"results": []})
+
+    await make_client(handler).discover([35], TitleKind.MOVIE)
+
+    assert "without_genres" not in requests[0].url.params
+    assert "with_runtime.lte" not in requests[0].url.params
+
+
+async def test_discover_sends_excluded_genres_and_max_runtime() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json={"results": []})
+
+    await make_client(handler).discover(
+        [35], TitleKind.TV, without_genre_ids=[80, 10768], max_runtime=60
+    )
+
+    params = requests[0].url.params
+    assert params["without_genres"] == "80,10768"  # any of them is left out
+    assert params["with_runtime.lte"] == "60"
+
+
+async def test_genre_ids_are_read() -> None:
+    client = make_client(results(MOVIE | {"genre_ids": [35, 10749]}))
+
+    found = await client.search_title("Amelie", 2001, TitleKind.MOVIE)
+
+    assert found is not None
+    assert found.genre_ids == [35, 10749]
+
+
+async def test_missing_genre_ids_mean_no_genres() -> None:
+    found = await make_client(results(MOVIE)).search_title(
+        "Amelie", 2001, TitleKind.MOVIE
+    )
+
+    assert found is not None
+    assert found.genre_ids == []
+
+
 async def test_unexpected_search_answer_raises_tmdb_error() -> None:
     client = make_client(answer_with({"results": [{"id": "not a number"}]}))
 
