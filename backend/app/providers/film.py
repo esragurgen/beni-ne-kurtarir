@@ -82,11 +82,15 @@ class FilmProvider:
         max_runtime: int | None,
     ) -> list[FilmCandidate]:
         """Titles with all the genres; topped up with the first genre if too few."""
-        found = await self._tmdb.discover(genre_ids, kind, without, max_runtime)
-        if len(found) < MIN_GENRE_RESULTS and len(genre_ids) > 1:
-            found += await self._tmdb.discover(
-                genre_ids[:1], kind, without, max_runtime
+
+        def discover(ids: list[int]) -> Awaitable[list[FilmCandidate]]:
+            return self._tmdb.discover(
+                ids, kind, without_genre_ids=without, max_runtime=max_runtime
             )
+
+        found = await discover(genre_ids)
+        if len(found) < MIN_GENRE_RESULTS and len(genre_ids) > 1:
+            found += await discover(genre_ids[:1])
         return found
 
 
