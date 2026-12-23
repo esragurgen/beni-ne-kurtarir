@@ -3,6 +3,7 @@ from typing import NamedTuple
 import httpx
 from pydantic import BaseModel, ValidationError
 
+from app.rules.sensitive import SensitiveTheme
 from app.schemas.analysis import FilmGenre, TitleKind
 from app.schemas.candidate import FilmCandidate
 
@@ -69,6 +70,72 @@ FILM_GENRE_IDS: dict[FilmGenre, GenreIds] = {
     FilmGenre.WESTERN: GenreIds(movie=37, tv=37),
 }
 
+# TMDb keywords (shared by movies and TV) for each sensitive theme. Keywords are
+# added by TMDb users, so a title may miss them. Names are checked with try_tmdb.
+THEME_KEYWORD_IDS: dict[SensitiveTheme, frozenset[int]] = {
+    SensitiveTheme.SUICIDE: frozenset(
+        {236, 1252, 160035, 171411}  # suicide, ~ attempt, ~ note, teen ~
+    ),
+    SensitiveTheme.SELF_HARM: frozenset({233130, 157791}),  # self-harm, ~ mutilation
+    SensitiveTheme.EATING_DISORDER: frozenset(
+        {172383, 6438, 258066, 2324}  # eating disorder, anorexia (nervosa), bulimia
+    ),
+    SensitiveTheme.GRIEF: frozenset(
+        {
+            9872,  # grief
+            9928,  # bereavement
+            697,  # loss of loved one
+            241364,  # death of a loved one
+            253411,  # death of a child
+            157213,  # death of mother
+            10201,  # death of father
+            208397,  # death of wife
+            175421,  # death of husband
+        }
+    ),
+    SensitiveTheme.TERMINAL_ILLNESS: frozenset(
+        {6564, 223019, 10163}  # terminal illness, terminal cancer, cancer
+    ),
+    SensitiveTheme.ABUSE: frozenset(
+        {
+            739,  # sexual abuse
+            516,  # child abuse
+            264551,  # child sexual abuse
+            570,  # rape
+            190327,  # sexual assault
+            11534,  # sexual violence
+            11925,  # domestic violence
+            10303,  # domestic abuse
+        }
+    ),
+    SensitiveTheme.ADDICTION: frozenset(
+        {
+            6782,  # addiction
+            1803,  # drug addiction
+            176104,  # heroin addiction
+            726,  # drug abuse
+            2635,  # overdose
+            7464,  # alcoholism
+            33457,  # alcoholic
+            161545,  # alcoholic father
+        }
+    ),
+}
+
+
+class Keyword(BaseModel):
+    """A TMDb keyword, e.g. 236 / "suicide"."""
+
+    id: int
+    name: str
+
+
+class TitleDetails(NamedTuple):
+    """What the search results do not tell about a title."""
+
+    keyword_ids: frozenset[int]
+    runtime: int | None  # minutes; for TV the length of an episode; None if unknown
+
 
 # --- TMDb answer shapes (only the fields we use) ---
 
@@ -99,6 +166,24 @@ class _MoviePage(BaseModel):
 
 class _TvPage(BaseModel):
     results: list[_TvResult]
+
+
+class _MovieKeywords(BaseModel):
+    keywords: list[Keyword]
+
+
+class _TvKeywords(BaseModel):
+    results: list[Keyword]  # TV uses another field name than movies
+
+
+class _MovieDetails(BaseModel):
+    runtime: int | None = None  # 0 or missing when unknown
+    keywords: _MovieKeywords
+
+
+class _TvDetails(BaseModel):
+    episode_run_time: list[int] = []  # often empty
+    keywords: _TvKeywords
 
 
 def _join(ids: list[int]) -> str:
@@ -185,13 +270,14 @@ class TMDbClient:
         genre_ids: list[int],
         kind: TitleKind,
         without_genre_ids: list[int] | None = None,
+        without_keyword_ids: list[int] | None = None,
         max_runtime: int | None = None,
         language: str = DEFAULT_LANGUAGE,
     ) -> list[FilmCandidate]:
         """Return popular, well-rated titles that have all of the genres.
 
-        Titles with any of without_genre_ids are left out. max_runtime is in
-        minutes; for TV it limits the length of an episode.
+        Titles with any of without_genre_ids or without_keyword_ids are left
+        out. max_runtime is in minutes; for TV it limits the length of an episode.
         """
         params = {
             "with_genres": _join(genre_ids),  # AND: all of them
@@ -203,10 +289,36 @@ class TMDbClient:
         }
         if without_genre_ids:
             params["without_genres"] = _join(without_genre_ids)  # any of them
+        if without_keyword_ids:
+            params["without_keywords"] = _join(without_keyword_ids)  # any of them
         if max_runtime is not None:
             params["with_runtime.lte"] = str(max_runtime)
         results = await self._results(f"/discover/{kind}", params, kind)
         return [_candidate(result, from_llm=False) for result in results]
+
+    async def title_details(self, tmdb_id: int, kind: TitleKind) -> TitleDetails:
+        """Return the keywords and length of a title, in one request."""
+        path = f"/{kind}/{tmdb_id}"
+        body = await self._get(path, params={"append_to_response": "keywords"})
+        try:
+            if kind is TitleKind.MOVIE:
+                movie = _MovieDetails.model_validate_json(body)
+                keywords, runtime = movie.keywords.keywords, movie.runtime or None
+            else:
+                tv = _TvDetails.model_validate_json(body)
+                keywords = tv.keywords.results
+                runtime = min(tv.episode_run_time, default=None)
+        except ValidationError as error:
+            raise TMDbError(f"Unexpected answer from TMDb ({path})") from error
+        return TitleDetails(frozenset(k.id for k in keywords), runtime)
+
+    async def keyword(self, keyword_id: int) -> Keyword:
+        path = f"/keyword/{keyword_id}"
+        body = await self._get(path, params={})
+        try:
+            return Keyword.model_validate_json(body)
+        except ValidationError as error:
+            raise TMDbError(f"Unexpected answer from TMDb ({path})") from error
 
     async def _genres(self, path: str, language: str) -> list[Genre]:
         body = await self._get(path, params={"language": language})

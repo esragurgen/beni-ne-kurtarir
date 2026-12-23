@@ -6,11 +6,15 @@ import pytest
 
 from app.providers.tmdb import (
     FILM_GENRE_IDS,
+    THEME_KEYWORD_IDS,
     Genre,
+    Keyword,
+    TitleDetails,
     TMDbClient,
     TMDbError,
     create_http_client,
 )
+from app.rules.sensitive import SensitiveTheme
 from app.schemas.analysis import FilmGenre, TitleKind
 
 pytestmark = pytest.mark.anyio
@@ -225,6 +229,7 @@ async def test_discover_sends_no_exclusions_or_runtime_by_default() -> None:
     await make_client(handler).discover([35], TitleKind.MOVIE)
 
     assert "without_genres" not in requests[0].url.params
+    assert "without_keywords" not in requests[0].url.params
     assert "with_runtime.lte" not in requests[0].url.params
 
 
@@ -267,3 +272,95 @@ async def test_unexpected_search_answer_raises_tmdb_error() -> None:
 
     with pytest.raises(TMDbError):
         await client.search_title("Amelie", 2001, TitleKind.MOVIE)
+
+
+async def test_discover_sends_excluded_keywords() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json={"results": []})
+
+    await make_client(handler).discover(
+        [35], TitleKind.MOVIE, without_keyword_ids=[236, 9872]
+    )
+
+    assert requests[0].url.params["without_keywords"] == "236,9872"  # any of them
+
+
+# --- keywords and title details ---
+
+
+def test_every_sensitive_theme_has_keywords() -> None:
+    assert set(THEME_KEYWORD_IDS) == set(SensitiveTheme)
+    assert all(THEME_KEYWORD_IDS.values())
+
+
+def test_no_keyword_belongs_to_two_themes() -> None:
+    ids = [i for keywords in THEME_KEYWORD_IDS.values() for i in keywords]
+
+    assert len(ids) == len(set(ids))
+
+
+async def test_movie_details_read_keywords_and_runtime() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        body = {"runtime": 142, "keywords": {"keywords": [{"id": 236, "name": "x"}]}}
+        return httpx.Response(200, json=body)
+
+    details = await make_client(handler).title_details(13, TitleKind.MOVIE)
+
+    assert details == TitleDetails(keyword_ids=frozenset({236}), runtime=142)
+    assert requests[0].url.path == "/3/movie/13"
+    assert requests[0].url.params["append_to_response"] == "keywords"
+
+
+async def test_tv_details_read_keywords_and_shortest_episode() -> None:
+    body = {
+        "episode_run_time": [45, 30],
+        "keywords": {"results": [{"id": 236, "name": "x"}, {"id": 9872, "name": "y"}]},
+    }
+
+    details = await make_client(answer_with(body)).title_details(79410, TitleKind.TV)
+
+    assert details == TitleDetails(keyword_ids=frozenset({236, 9872}), runtime=30)
+
+
+@pytest.mark.parametrize(
+    ("kind", "body"),
+    [
+        (TitleKind.MOVIE, {"runtime": 0, "keywords": {"keywords": []}}),
+        (TitleKind.MOVIE, {"runtime": None, "keywords": {"keywords": []}}),
+        (TitleKind.TV, {"episode_run_time": [], "keywords": {"results": []}}),
+        (TitleKind.TV, {"keywords": {"results": []}}),
+    ],
+    ids=["movie_zero", "movie_null", "tv_empty", "tv_missing"],
+)
+async def test_unknown_runtime_is_none(kind: TitleKind, body: object) -> None:
+    details = await make_client(answer_with(body)).title_details(1, kind)
+
+    assert details.runtime is None
+
+
+async def test_details_without_keywords_raise_tmdb_error() -> None:
+    client = make_client(answer_with({"runtime": 100}))
+
+    with pytest.raises(TMDbError):
+        await client.title_details(1, TitleKind.MOVIE)
+
+
+async def test_keyword_is_returned() -> None:
+    client = make_client(answer_with({"id": 236, "name": "suicide"}))
+
+    assert await client.keyword(236) == Keyword(id=236, name="suicide")
+
+
+async def test_unknown_keyword_raises_tmdb_error() -> None:
+    client = make_client(answer_with({"status_code": 34}, status=404))
+
+    with pytest.raises(TMDbError) as exc_info:
+        await client.keyword(999)
+
+    assert "404" in str(exc_info.value)

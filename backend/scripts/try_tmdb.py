@@ -1,4 +1,7 @@
-"""Fetch the genre lists from the real TMDb API and check FILM_GENRE_IDS against them.
+"""Check FILM_GENRE_IDS and THEME_KEYWORD_IDS against the real TMDb API.
+
+Prints the genre lists and the name of every sensitive-theme keyword, so a
+keyword that TMDb renamed or removed is easy to see.
 
 Run from the backend folder:
 
@@ -8,10 +11,13 @@ This uses the TMDb token in .env and makes real requests.
 """
 
 import asyncio
+import io
+import sys
 
 from app.config import get_settings
 from app.providers.tmdb import (
     FILM_GENRE_IDS,
+    THEME_KEYWORD_IDS,
     Genre,
     TMDbClient,
     TMDbError,
@@ -40,7 +46,22 @@ def check_mapping(movie: list[Genre], tv: list[Genre]) -> None:
     print("\n".join(problems) if problems else "OK: every id exists on TMDb")
 
 
+async def check_keywords(client: TMDbClient) -> None:
+    """Print the name of every THEME_KEYWORD_IDS keyword, or why it failed."""
+    print("--- Theme keywords")
+    for theme, ids in THEME_KEYWORD_IDS.items():
+        keyword_ids = sorted(ids)
+        found = await asyncio.gather(
+            *(client.keyword(i) for i in keyword_ids), return_exceptions=True
+        )
+        for keyword_id, keyword in zip(keyword_ids, found, strict=True):
+            name = keyword.name if not isinstance(keyword, BaseException) else keyword
+            print(f"{theme:<17} {keyword_id:>7}  {name}")
+
+
 async def main() -> None:
+    if isinstance(sys.stdout, io.TextIOWrapper):  # Windows consoles default to cp1254
+        sys.stdout.reconfigure(encoding="utf-8")
     settings = get_settings()
     token = settings.tmdb_read_access_token.get_secret_value()
 
@@ -53,9 +74,10 @@ async def main() -> None:
             print(f"ERROR: {error}")
             return
 
-    print_genres("Movie genres", movie)
-    print_genres("TV genres", tv)
-    check_mapping(movie, tv)
+        print_genres("Movie genres", movie)
+        print_genres("TV genres", tv)
+        check_mapping(movie, tv)
+        await check_keywords(client)
 
 
 if __name__ == "__main__":

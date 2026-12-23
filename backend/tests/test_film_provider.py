@@ -6,9 +6,9 @@ import pytest
 
 from app.providers.base import ContentProvider
 from app.providers.film import MAX_CANDIDATES, MIN_GENRE_RESULTS, FilmProvider
-from app.providers.tmdb import TMDbClient, create_http_client
+from app.providers.tmdb import THEME_KEYWORD_IDS, TMDbClient, create_http_client
 from app.rules.film import MAX_EPISODE_MINUTES, MAX_MOVIE_MINUTES
-from app.schemas.analysis import EmotionAnalysis
+from app.schemas.analysis import EmotionAnalysis, Need
 from app.schemas.answers import Direction, TimeBudget, UserAnswers
 from tests.fakes import ANALYSIS_DATA, make_analysis
 
@@ -49,6 +49,19 @@ SEARCH = {
 DISCOVER_MOVIES = [movie(1, "Movie A", 2010), movie(194, "Amélie", 2001)]
 DISCOVER_SHOWS = [show(2, "Show B", 2015)]
 
+# Keywords and length of a title, by detail path. Others: no keywords, 100 minutes.
+DETAILS: dict[str, tuple[list[int], int | None]] = {}
+SUICIDE, GRIEF = 236, 9872  # TMDb keyword ids
+
+
+def details_body(path: str) -> dict[str, Any]:
+    keyword_ids, runtime = DETAILS.get(path, ([], 100))
+    keywords = [{"id": i, "name": "keyword"} for i in keyword_ids]
+    if path.startswith("/movie/"):
+        return {"runtime": runtime, "keywords": {"keywords": keywords}}
+    episodes = [runtime] if runtime else []
+    return {"episode_run_time": episodes, "keywords": {"results": keywords}}
+
 
 class FakeTMDb:
     """Answers TMDb requests from the data above and records what was asked."""
@@ -71,6 +84,8 @@ class FakeTMDb:
             return httpx.Response(500)
         if path.startswith("/search/"):
             return httpx.Response(200, json={"results": SEARCH.get(query, [])})
+        if path.startswith(("/movie/", "/tv/")):
+            return httpx.Response(200, json=details_body(path))
         if path == "/discover/movie":
             return httpx.Response(200, json={"results": DISCOVER_MOVIES})
         return httpx.Response(200, json={"results": DISCOVER_SHOWS})
@@ -93,6 +108,12 @@ def analysis_with(**film: Any) -> EmotionAnalysis:
 
 def answers_with(time: TimeBudget) -> UserAnswers:
     return UserAnswers(direction=Direction.STAY, time=time)
+
+
+def set_details(
+    monkeypatch: pytest.MonkeyPatch, path: str, keywords: list[int], runtime: int
+) -> None:
+    monkeypatch.setitem(DETAILS, path, (keywords, runtime))
 
 
 def test_film_provider_is_a_content_provider() -> None:
@@ -282,3 +303,128 @@ async def test_whole_evening_has_no_runtime_limit() -> None:
     await make_provider(tmdb).search_candidates(make_analysis(), ANSWERS)
 
     assert all("with_runtime.lte" not in params for _, params in tmdb.discovers)
+
+
+# --- sensitive themes and suggestion details ---
+
+TED_LASSO = "/tv/97546"
+PADDINGTON = "/movie/346648"
+
+
+async def test_discover_leaves_out_sensitive_keywords() -> None:
+    tmdb = FakeTMDb()
+
+    await make_provider(tmdb).search_candidates(make_analysis(), ANSWERS)
+
+    # comfort excludes every theme
+    every = sorted(i for ids in THEME_KEYWORD_IDS.values() for i in ids)
+    expected = {",".join(str(i) for i in every)}
+    assert set(tmdb.params("/discover/movie", "without_keywords")) == expected
+    assert set(tmdb.params("/discover/tv", "without_keywords")) == expected
+
+
+async def test_suggestion_with_suicide_keyword_is_dropped_for_everyone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    set_details(monkeypatch, TED_LASSO, [SUICIDE], 30)
+    analysis = EmotionAnalysis.model_validate(ANALYSIS_DATA | {"need": Need.CATHARSIS})
+
+    candidates = await make_provider(FakeTMDb()).search_candidates(analysis, ANSWERS)
+
+    titles = [c.title for c in candidates]
+    assert "Ted Lasso" not in titles
+    assert "Paddington 2" in titles
+
+
+@pytest.mark.parametrize(
+    ("need", "kept"), [(Need.COMFORT, False), (Need.CATHARSIS, True)]
+)
+async def test_grief_is_kept_only_for_staying_with_heavy_needs(
+    monkeypatch: pytest.MonkeyPatch, need: Need, kept: bool
+) -> None:
+    set_details(monkeypatch, TED_LASSO, [GRIEF], 30)
+    analysis = EmotionAnalysis.model_validate(ANALYSIS_DATA | {"need": need})
+
+    candidates = await make_provider(FakeTMDb()).search_candidates(analysis, ANSWERS)
+
+    assert ("Ted Lasso" in [c.title for c in candidates]) is kept
+
+
+async def test_suggestion_that_cannot_be_checked_is_dropped(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    tmdb = FakeTMDb(failing={TED_LASSO})
+
+    candidates = await make_provider(tmdb).search_candidates(make_analysis(), ANSWERS)
+
+    titles = [c.title for c in candidates]
+    assert "Ted Lasso" not in titles
+    assert "Paddington 2" in titles
+    assert "TMDb request failed (500)" in caplog.text
+
+
+async def test_only_found_suggestions_are_checked() -> None:
+    tmdb = FakeTMDb()
+    analysis = analysis_with(
+        titles=[
+            {"title": "No Such Film", "year": 2001, "kind": "movie"},
+            {"title": "Ted Lasso", "year": 2020, "kind": "tv"},
+            {"title": "Paddington 2", "year": 2017, "kind": "movie"},
+        ]
+    )
+
+    await make_provider(tmdb).search_candidates(analysis, ANSWERS)
+
+    checked = [p for p in tmdb.paths if p.startswith(("/movie/", "/tv/"))]
+    assert sorted(checked) == [PADDINGTON, TED_LASSO]
+
+
+async def test_medium_time_drops_long_suggested_movies(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    set_details(monkeypatch, PADDINGTON, [], MAX_MOVIE_MINUTES + 1)
+    set_details(monkeypatch, "/movie/194", [], MAX_MOVIE_MINUTES)  # Amélie
+
+    candidates = await make_provider(FakeTMDb()).search_candidates(
+        make_analysis(), answers_with(TimeBudget.MEDIUM)
+    )
+
+    titles = [c.title for c in candidates]
+    assert "Paddington 2" not in titles
+    assert "Amélie" in titles
+
+
+async def test_short_time_drops_shows_with_long_episodes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    set_details(monkeypatch, TED_LASSO, [], MAX_EPISODE_MINUTES + 1)
+
+    candidates = await make_provider(FakeTMDb()).search_candidates(
+        make_analysis(), answers_with(TimeBudget.SHORT)
+    )
+
+    assert "Ted Lasso" not in [c.title for c in candidates]
+
+
+async def test_suggestion_with_unknown_length_is_kept(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(DETAILS, PADDINGTON, ([], None))
+
+    candidates = await make_provider(FakeTMDb()).search_candidates(
+        make_analysis(), answers_with(TimeBudget.MEDIUM)
+    )
+
+    assert "Paddington 2" in [c.title for c in candidates]
+
+
+async def test_whole_evening_keeps_long_suggestions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    set_details(monkeypatch, PADDINGTON, [], 300)
+
+    candidates = await make_provider(FakeTMDb()).search_candidates(
+        make_analysis(), ANSWERS
+    )
+
+    assert "Paddington 2" in [c.title for c in candidates]

@@ -25,10 +25,14 @@ ANALYSIS = EmotionAnalysis.model_validate(
         "film": {
             "genres": ["comedy", "drama"],
             "titles": [
-                {"title": "Amelie", "year": 2001, "kind": "movie"},  # no accent
+                {
+                    "title": "Manchester by the Sea",
+                    "year": 2016,
+                    "kind": "movie",
+                },  # grief
                 {"title": "Amélie", "year": 2001, "kind": "movie"},  # with accent
                 {"title": "Ted Lasso", "year": 2020, "kind": "tv"},
-                {"title": "After Life", "year": 2019, "kind": "tv"},
+                {"title": "After Life", "year": 2019, "kind": "tv"},  # suicide
                 {"title": "A Film That Does Not Exist", "year": 2015, "kind": "movie"},
             ],
         }
@@ -57,6 +61,7 @@ async def main() -> None:
             rules = film_rules(ANALYSIS, answers)
             print(f"\n=== {answers.direction} / {answers.time} ===")
             print("Excluded:", ", ".join(sorted(rules.excluded_genres)))
+            print("Excluded themes:", ", ".join(sorted(rules.excluded_themes)))
             print("Searched genres:", ", ".join(rules.genres))
             for c in await provider.search_candidates(ANALYSIS, answers):
                 source = "LLM  " if c.from_llm else "genre"
