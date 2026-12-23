@@ -47,4 +47,6 @@ For each one give:
     - title: the original title, not translated, for example "The Shawshank Redemption".
     - year: the release year; for a TV show, the year of its first season.
     - kind: movie or tv.
+  - Never suggest titles whose story is about suicide, self-harm or eating \
+disorders, even well-loved ones.
 """
