@@ -5,6 +5,7 @@ Rules live in code, not in the LLM prompt, so they always apply and can be teste
 
 from dataclasses import dataclass
 
+from app.rules.sensitive import SensitiveTheme, excluded_themes
 from app.schemas.analysis import EmotionAnalysis, Energy, FilmGenre, Need
 from app.schemas.answers import Direction, TimeBudget, UserAnswers
 
@@ -50,6 +51,7 @@ class FilmRules:
     """
 
     excluded_genres: frozenset[FilmGenre]
+    excluded_themes: frozenset[SensitiveTheme]
     genres: list[FilmGenre]  # genres to search, most important first
     movies_allowed: bool
     max_movie_minutes: int | None
@@ -66,6 +68,7 @@ def film_rules(analysis: EmotionAnalysis, answers: UserAnswers) -> FilmRules:
     short = answers.time is TimeBudget.SHORT
     return FilmRules(
         excluded_genres=excluded,
+        excluded_themes=excluded_themes(analysis, answers),
         genres=genres,
         movies_allowed=not short,
         max_movie_minutes=(
