@@ -3,9 +3,20 @@ import logging
 from collections.abc import Awaitable, Iterable
 from itertools import chain, zip_longest
 
-from app.providers.tmdb import FILM_GENRE_IDS, TMDbClient, TMDbError
+from app.providers.tmdb import (
+    FILM_GENRE_IDS,
+    THEME_KEYWORD_IDS,
+    TMDbClient,
+    TMDbError,
+)
 from app.rules.film import FilmRules, film_rules
-from app.schemas.analysis import EmotionAnalysis, FilmGenre, TitleKind
+from app.rules.sensitive import SensitiveTheme
+from app.schemas.analysis import (
+    EmotionAnalysis,
+    FilmGenre,
+    TitleKind,
+    TitleSuggestion,
+)
 from app.schemas.answers import UserAnswers
 from app.schemas.candidate import FilmCandidate
 
@@ -33,13 +44,13 @@ class FilmProvider:
         so one TMDb problem never fails the whole list.
         """
         rules = film_rules(analysis, answers)
-        searches = [
-            _skip_errors(self._tmdb.search_title(t.title, t.year, t.kind))
+        suggestions = [
+            _skip_errors(self._verify(t, rules))
             for t in analysis.film.titles
             if rules.movies_allowed or t.kind is TitleKind.TV
         ]
         found, movies, shows = await asyncio.gather(
-            asyncio.gather(*searches),
+            asyncio.gather(*suggestions),
             self._discover(rules, TitleKind.MOVIE),
             self._discover(rules, TitleKind.TV),
         )
@@ -57,41 +68,71 @@ class FilmProvider:
         ]
         return _unique(allowed)[:MAX_CANDIDATES]
 
+    async def _verify(
+        self, suggestion: TitleSuggestion, rules: FilmRules
+    ) -> FilmCandidate | None:
+        """Find an LLM suggestion on TMDb and check what search results lack.
+
+        Returns None if the title does not exist, has a sensitive keyword or
+        is too long. If the check fails, TMDbError drops the title too:
+        a title we cannot check is not suggested.
+        """
+        candidate = await self._tmdb.search_title(
+            suggestion.title, suggestion.year, suggestion.kind
+        )
+        if candidate is None:
+            return None
+        details = await self._tmdb.title_details(candidate.tmdb_id, candidate.kind)
+        if details.keyword_ids & _keyword_ids(rules.excluded_themes):
+            return None
+        limit = _max_runtime(rules, candidate.kind)
+        if limit is not None and (details.runtime or 0) > limit:  # unknown: kept
+            return None
+        return candidate
+
     async def _discover(
         self, rules: FilmRules, kind: TitleKind
     ) -> list[FilmCandidate] | None:
         """Find titles of one kind by genre; None if the rules or TMDb allow none."""
-        if kind is TitleKind.MOVIE:
-            if not rules.movies_allowed:
-                return None
-            max_runtime = rules.max_movie_minutes
-        else:
-            max_runtime = rules.max_episode_minutes
-
+        if kind is TitleKind.MOVIE and not rules.movies_allowed:
+            return None
         genre_ids = _tmdb_ids(rules.genres, kind)
         if not genre_ids:  # e.g. only movie genres such as romance
             return None
-        without = sorted(_tmdb_ids(rules.excluded_genres, kind))  # same URL every time
-        return await _skip_errors(self._by_genre(genre_ids, kind, without, max_runtime))
+        return await _skip_errors(self._by_genre(genre_ids, kind, rules))
 
     async def _by_genre(
-        self,
-        genre_ids: list[int],
-        kind: TitleKind,
-        without: list[int],
-        max_runtime: int | None,
+        self, genre_ids: list[int], kind: TitleKind, rules: FilmRules
     ) -> list[FilmCandidate]:
         """Titles with all the genres; topped up with the first genre if too few."""
+        # Sorted, so the same rules always make the same URL.
+        without_genres = sorted(_tmdb_ids(rules.excluded_genres, kind))
+        without_keywords = sorted(_keyword_ids(rules.excluded_themes))
 
         def discover(ids: list[int]) -> Awaitable[list[FilmCandidate]]:
             return self._tmdb.discover(
-                ids, kind, without_genre_ids=without, max_runtime=max_runtime
+                ids,
+                kind,
+                without_genre_ids=without_genres,
+                without_keyword_ids=without_keywords,
+                max_runtime=_max_runtime(rules, kind),
             )
 
         found = await discover(genre_ids)
         if len(found) < MIN_GENRE_RESULTS and len(genre_ids) > 1:
             found += await discover(genre_ids[:1])
         return found
+
+
+def _max_runtime(rules: FilmRules, kind: TitleKind) -> int | None:
+    """Longest movie, or longest TV episode, in minutes; None means no limit."""
+    if kind is TitleKind.MOVIE:
+        return rules.max_movie_minutes
+    return rules.max_episode_minutes
+
+
+def _keyword_ids(themes: Iterable[SensitiveTheme]) -> set[int]:
+    return {i for theme in themes for i in THEME_KEYWORD_IDS[theme]}
 
 
 def _tmdb_ids(genres: Iterable[FilmGenre], kind: TitleKind) -> list[int]:
