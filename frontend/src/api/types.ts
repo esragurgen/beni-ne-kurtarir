@@ -46,6 +46,8 @@ export interface FilmItem extends Item {
   overview: string
   /** True when there is no Turkish overview. */
   overview_in_english: boolean
+  /** True when the overview is a machine translation. */
+  overview_translated: boolean
 }
 
 export interface MusicItem extends Item {
