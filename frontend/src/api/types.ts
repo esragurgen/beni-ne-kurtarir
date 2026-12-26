@@ -19,6 +19,8 @@ export interface Answers {
 }
 
 interface Item {
+  /** Identifies the title within its category. */
+  key: string
   title: string
   year: number | null
   image_url: string | null
@@ -41,6 +43,12 @@ export interface MusicItem extends Item {
 export interface Recommendations {
   film: FilmItem[]
   music: MusicItem[]
+}
+
+/** Keys of the titles the user has already seen. */
+export interface Seen {
+  film: string[]
+  music: string[]
 }
 
 export type RecommendResponse =

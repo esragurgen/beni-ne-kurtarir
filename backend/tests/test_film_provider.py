@@ -428,3 +428,32 @@ async def test_whole_evening_keeps_long_suggestions(
     )
 
     assert "Paddington 2" in [c.title for c in candidates]
+
+
+# --- titles shown before ---
+
+
+async def test_seen_titles_make_room_for_new_ones(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    many = [movie(100 + i, f"Movie {i}", 2000) for i in range(20)]
+    monkeypatch.setattr(f"{__name__}.DISCOVER_MOVIES", many)
+    provider = make_provider(FakeTMDb())
+    first = await provider.search_candidates(make_analysis(), ANSWERS)
+
+    second = await provider.search_candidates(
+        make_analysis(), ANSWERS, seen=[c.key for c in first]
+    )
+
+    assert len(second) == MAX_CANDIDATES  # filtered before the list is cut
+    assert not {c.key for c in first} & {c.key for c in second}
+
+
+async def test_seen_movie_does_not_hide_a_show_with_the_same_id() -> None:
+    seen = ["movie-97546"]  # Ted Lasso is tv-97546
+
+    found = await make_provider(FakeTMDb()).search_candidates(
+        make_analysis(), ANSWERS, seen
+    )
+
+    assert "Ted Lasso" in [c.title for c in found]

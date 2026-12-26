@@ -31,4 +31,6 @@ async def recommend(
     A category is empty when nothing is found. When the LLM is
     unavailable, the first titles that follow the rules are returned.
     """
-    return await run_recommendation(body.analysis, body.answers, llm, providers)
+    return await run_recommendation(
+        body.analysis, body.answers, llm, providers, body.seen
+    )

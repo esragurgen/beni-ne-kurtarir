@@ -11,6 +11,7 @@ class Candidate(BaseModel):
     # Fields the LLM sees when it chooses between candidates.
     PROMPT_FIELDS: ClassVar[set[str]] = {"title", "year"}
 
+    key: str  # identifies the title within its category
     title: str  # in the user's language when the source has it
     year: int | None
     image_url: str | None

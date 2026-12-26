@@ -204,6 +204,7 @@ def _candidate(result: _MovieResult | _TvResult, from_llm: bool) -> FilmCandidat
         year = _year(result.first_air_date)
     poster = f"{IMAGE_BASE_URL}{result.poster_path}" if result.poster_path else None
     return FilmCandidate(
+        key=f"{kind}-{result.id}",  # movie and TV ids overlap
         tmdb_id=result.id,
         kind=kind,
         title=title,

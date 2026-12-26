@@ -1,4 +1,4 @@
-import type { Analysis, AnalyzeResponse, Answers, RecommendResponse } from './types'
+import type { Analysis, AnalyzeResponse, Answers, RecommendResponse, Seen } from './types'
 
 async function post<T>(path: string, body: unknown): Promise<T> {
   const response = await fetch(`/api${path}`, {
@@ -12,5 +12,5 @@ async function post<T>(path: string, body: unknown): Promise<T> {
 
 export const analyze = (text: string) => post<AnalyzeResponse>('/analyze', { text })
 
-export const recommend = (request: { analysis: Analysis; answers: Answers }) =>
+export const recommend = (request: { analysis: Analysis; answers: Answers; seen: Seen }) =>
   post<RecommendResponse>('/recommend', request)

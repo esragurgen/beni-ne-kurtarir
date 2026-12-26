@@ -100,6 +100,7 @@ class DeezerClient:
             raise DeezerError(f"Unexpected answer from Deezer ({path})") from error
         return [
             MusicCandidate(
+                key=str(track.id),
                 deezer_id=track.id,
                 title=track.title,
                 artist=track.artist.name,

@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Protocol
 
 from app.schemas.analysis import EmotionAnalysis
@@ -14,9 +14,14 @@ class ContentProvider(Protocol):
     llm_selects: bool
 
     async def search_candidates(
-        self, analysis: EmotionAnalysis, answers: UserAnswers
+        self,
+        analysis: EmotionAnalysis,
+        answers: UserAnswers,
+        seen: Collection[str] = (),
     ) -> Sequence[AnyCandidate]:
         """Return real content that fits the analysis and the user's answers.
+
+        Candidates whose key is in seen were shown before and are left out.
 
         Must not raise when the external API fails; return an empty list instead.
         """

@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from collections.abc import Awaitable, Iterable
+from collections.abc import Awaitable, Collection, Iterable
 from itertools import chain, zip_longest
 
 from app.providers.tmdb import (
@@ -37,7 +37,10 @@ class FilmProvider:
         self._tmdb = tmdb
 
     async def search_candidates(
-        self, analysis: EmotionAnalysis, answers: UserAnswers
+        self,
+        analysis: EmotionAnalysis,
+        answers: UserAnswers,
+        seen: Collection[str] = (),
     ) -> list[FilmCandidate]:
         """Return verified LLM suggestions first, then titles found by genre.
 
@@ -66,7 +69,9 @@ class FilmProvider:
             kind: set(_tmdb_ids(rules.excluded_genres, kind)) for kind in TitleKind
         }
         allowed = [
-            c for c in verified + by_genre if not banned[c.kind] & set(c.genre_ids)
+            c
+            for c in verified + by_genre
+            if c.key not in seen and not banned[c.kind] & set(c.genre_ids)
         ]
         return _unique(allowed)[:MAX_CANDIDATES]
 

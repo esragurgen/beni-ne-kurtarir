@@ -1,55 +1,84 @@
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { analyze, recommend } from './api/client'
-import type { Answers } from './api/types'
+import type { Analysis, Answers, Recommendations, Seen } from './api/types'
 import { tr } from './locales/tr'
 import { QuestionsPage } from './pages/QuestionsPage'
 import { ResultsPage } from './pages/ResultsPage'
 import { SupportPage } from './pages/SupportPage'
 import { WritePage } from './pages/WritePage'
 
+const NOTHING_SEEN: Seen = { film: [], music: [] }
+
 /**
  * The whole flow: write, answer two questions, see the recommendations.
  *
- * The screen follows from the two backend answers, so it can never disagree
- * with them. Nothing is stored: a page reload clears everything.
+ * The screen follows from the backend's answers. Nothing is stored: a page reload clears everything.
  */
 export default function App() {
   const [text, setText] = useState('')
   const [answers, setAnswers] = useState<Answers | null>(null)
+  // Kept apart from the request, so they stay on screen while more are loading.
+  const [shown, setShown] = useState<Recommendations | null>(null)
+  const [seen, setSeen] = useState(NOTHING_SEEN)
   const analysis = useMutation({ mutationFn: analyze, gcTime: 0 })
-  const recommendation = useMutation({ mutationFn: recommend, gcTime: 0 })
+  const recommendation = useMutation({
+    mutationFn: recommend,
+    gcTime: 0,
+    onSuccess: (response, request) => {
+      if (response.type === 'support') return
+      const { film, music } = response.recommendations
+      setShown(response.recommendations)
+      setSeen({
+        film: [...request.seen.film, ...film.map((item) => item.key)],
+        music: [...request.seen.music, ...music.map((item) => item.key)],
+      })
+    },
+  })
 
   const startOver = () => {
     setText('')
     setAnswers(null)
+    setShown(null)
+    setSeen(NOTHING_SEEN)
     analysis.reset()
     recommendation.reset()
+  }
+
+  const getRecommendations = (current: Analysis, chosen: Answers) => {
+    setAnswers(chosen)
+    recommendation.mutate({ analysis: current, answers: chosen, seen })
   }
 
   const screen = () => {
     if (analysis.data?.type === 'support' || recommendation.data?.type === 'support') {
       return <SupportPage onStartOver={startOver} />
     }
-    if (recommendation.data) {
-      return (
-        <ResultsPage
-          recommendations={recommendation.data.recommendations}
-          onChangeAnswers={recommendation.reset}
-          onStartOver={startOver}
-        />
-      )
-    }
     if (analysis.data) {
       const current = analysis.data.analysis
+      if (shown && answers) {
+        const shownCount = shown.film.length + shown.music.length
+        return (
+          <ResultsPage
+            key={seen.film.length + seen.music.length} // new titles: start at the top
+            recommendations={shown}
+            isRepeat={seen.film.length + seen.music.length > shownCount}
+            onMore={() => getRecommendations(current, answers)}
+            onChangeAnswers={() => {
+              setShown(null)
+              recommendation.reset()
+            }}
+            onStartOver={startOver}
+            loading={recommendation.isPending}
+            failed={recommendation.isError}
+          />
+        )
+      }
       return (
         <QuestionsPage
           summary={current.summary}
           initial={answers}
-          onSubmit={(chosen) => {
-            setAnswers(chosen)
-            recommendation.mutate({ analysis: current, answers: chosen })
-          }}
+          onSubmit={(chosen) => getRecommendations(current, chosen)}
           onStartOver={startOver}
           loading={recommendation.isPending}
           failed={recommendation.isError}
