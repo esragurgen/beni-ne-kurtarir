@@ -3,9 +3,16 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.schemas.analysis import EmotionAnalysis
+from app.schemas.answers import UserAnswers
+from app.schemas.recommendation import Category, Recommendation
 
 # Longest text we send to the LLM. Limits cost and misuse.
 MAX_TEXT_LENGTH = 2000
+
+UserText = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_TEXT_LENGTH),
+]
 
 
 class AnalyzeRequest(BaseModel):
@@ -13,12 +20,21 @@ class AnalyzeRequest(BaseModel):
 
     model_config = ConfigDict(hide_input_in_errors=True)  # contains user feelings
 
-    text: Annotated[
-        str,
-        StringConstraints(
-            strip_whitespace=True, min_length=1, max_length=MAX_TEXT_LENGTH
-        ),
-    ]
+    text: UserText
+
+
+class RecommendRequest(BaseModel):
+    """Body of POST /recommend.
+
+    Nothing is stored between requests, so the client sends the text and the
+    analysis from POST /analyze again, together with the user's answers.
+    """
+
+    model_config = ConfigDict(hide_input_in_errors=True)  # contains user feelings
+
+    text: UserText
+    analysis: EmotionAnalysis
+    answers: UserAnswers
 
 
 class AnalysisResponse(BaseModel):
@@ -37,13 +53,24 @@ class SupportResponse(BaseModel):
     type: Literal["support"] = "support"
 
 
+class RecommendationsResponse(BaseModel):
+    """Normal answer: up to MAX_PICKS titles for every category."""
+
+    type: Literal["recommendations"] = "recommendations"
+    recommendations: dict[Category, list[Recommendation]]
+
+
 class ErrorResponse(BaseModel):
     """Answer when the analysis cannot be done right now (HTTP 503)."""
 
     detail: Literal["analysis_unavailable"]
 
 
-# One of the two answers; the "type" field tells which one it is.
+# Each endpoint has two answers; the "type" field tells which one it is.
 AnalyzeResponse = Annotated[
     AnalysisResponse | SupportResponse, Field(discriminator="type")
+]
+
+RecommendResponse = Annotated[
+    RecommendationsResponse | SupportResponse, Field(discriminator="type")
 ]
