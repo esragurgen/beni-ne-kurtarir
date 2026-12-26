@@ -1,4 +1,4 @@
-"""Run the whole flow with the real Gemini and TMDb APIs and print the result.
+"""Run the whole flow with the real Gemini, TMDb and Deezer APIs and print the result.
 
 Run from the backend folder:
 
@@ -22,6 +22,7 @@ from app.providers.base import ContentProvider
 from app.providers.factory import open_content_providers
 from app.schemas.answers import Direction, TimeBudget, UserAnswers
 from app.schemas.api import AnalysisResponse, RecommendationsResponse
+from app.schemas.candidate import MusicCandidate
 from app.schemas.recommendation import Category
 
 SAMPLES = [
@@ -67,7 +68,10 @@ async def try_sample(
     for category, recommendations in result.recommendations.items():
         for r in recommendations:
             lines.append(f"[{category}] {r.item.title} ({r.item.year}) {r.item.url}")
-            lines.append(f"    {r.reason}")
+            if isinstance(r.item, MusicCandidate):
+                lines.append(f"    {r.item.artist}, mood: {r.item.mood}")
+            else:
+                lines.append(f"    {r.reason}")
     return "\n".join(lines)
 
 

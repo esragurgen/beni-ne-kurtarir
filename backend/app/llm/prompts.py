@@ -56,6 +56,12 @@ For each one give:
     - kind: movie or tv.
   - Never suggest titles whose story is about suicide, self-harm or eating \
 disorders, even well-loved ones.
+- music: the kind of music that could help the person right now.
+  - moods: 1 to 3 moods from the allowed list, most important first. Choose them \
+for the person's need and energy.
+    Choose turkish_pop, turkish_rock or turkish_acoustic only if the person writes \
+in Turkish. In that case prefer to include one of them when it fits the need: \
+turkish_acoustic is calm, turkish_pop is lively and turkish_rock is intense.
 """
 
 SELECTION_SYSTEM_PROMPT = """\

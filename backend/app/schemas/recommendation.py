@@ -12,6 +12,7 @@ class Category(StrEnum):
     """Kinds of content the app can recommend."""
 
     FILM = "film"
+    MUSIC = "music"
 
 
 class Pick(BaseModel):
@@ -32,5 +33,5 @@ class Selection(BaseModel):
 class Recommendation(BaseModel):
     """A title shown to the user."""
 
-    item: AnyCandidate
-    reason: str | None  # None when the LLM could not explain the choice
+    item: AnyCandidate = Field(discriminator="category")
+    reason: str | None  # None for music, or when the LLM could not explain it

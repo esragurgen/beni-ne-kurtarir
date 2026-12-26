@@ -9,6 +9,10 @@ from app.schemas.candidate import AnyCandidate
 class ContentProvider(Protocol):
     """Interface that every content category (film, music, ...) implements."""
 
+    # True if the LLM may see the candidates, choose between them and explain why.
+    # False: the first candidates are shown without a reason.
+    llm_selects: bool
+
     async def search_candidates(
         self, analysis: EmotionAnalysis, answers: UserAnswers
     ) -> Sequence[AnyCandidate]:

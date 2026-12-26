@@ -104,3 +104,12 @@ async def test_blocked_selection_returns_support() -> None:
     response = await recommend(llm, FakeContentProvider(FILMS))
 
     assert isinstance(response, SupportResponse)
+
+
+async def test_provider_can_keep_its_candidates_from_the_llm() -> None:
+    llm = FakeLLM(selection=picks(3))
+
+    response = await recommend(llm, FakeContentProvider(FILMS, llm_selects=False))
+
+    assert film_results(response) == [("Film 1", None), ("Film 2", None)]
+    assert llm.offered == []

@@ -60,6 +60,8 @@ async def _recommend(
     candidates = await provider.search_candidates(analysis, answers)
     if not candidates:
         return []
+    if not provider.llm_selects:
+        return _without_reasons(candidates)
 
     try:
         selection = await llm.select(text, analysis, answers, candidates)

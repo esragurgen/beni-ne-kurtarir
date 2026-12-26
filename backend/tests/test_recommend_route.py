@@ -76,7 +76,6 @@ def test_startup_opens_providers_and_shutdown_closes_them(
         gemini_api_key="fake-gemini-key",
         gemini_model="fake-model",
         tmdb_read_access_token="fake-tmdb-token",
-        lastfm_api_key="fake-lastfm-key",
     )
     monkeypatch.setattr(main, "get_settings", lambda: settings)
 
