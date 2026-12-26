@@ -28,6 +28,9 @@ export const tr = {
     openDeezer: "Deezer'da aç",
     play: 'Dinle',
     player: 'Deezer oynatıcısı',
+    noneLeft: 'Burada gösterecek başka uygun bir şey kalmadı.',
+    more: 'Başka öneriler',
+    loadingMore: 'Başka bir şeyler aranıyor…',
     changeAnswers: 'Cevapları değiştir',
   },
   support: {

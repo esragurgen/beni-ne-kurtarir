@@ -7,11 +7,11 @@ import { tr } from './locales/tr'
 
 const ANALYSIS = { summary: 'Yorucu bir gün olmuş.', need: 'comfort', risk_flag: false }
 const FILM = {
-  category: 'film', tmdb_id: 1, kind: 'movie', title: 'Komşum Totoro', year: 1988,
+  category: 'film', key: 'movie-1', tmdb_id: 1, kind: 'movie', title: 'Komşum Totoro', year: 1988,
   overview: 'İki kardeş ve orman.', image_url: null, url: 'https://www.themoviedb.org/movie/1',
 }
 const SONG = {
-  category: 'music', deezer_id: 7, title: 'Gülümse', artist: 'Sezen Aksu', year: null,
+  category: 'music', key: '7', deezer_id: 7, title: 'Gülümse', artist: 'Sezen Aksu', year: null,
   image_url: null, url: 'https://www.deezer.com/track/7',
 }
 
@@ -59,7 +59,7 @@ test('goes from text to recommendations and sends the text only once', async () 
   const bodies = fetch.mock.calls.map(([, init]) => JSON.parse(String(init?.body)))
   expect(bodies).toEqual([
     { text: 'yorgunum' },
-    { analysis: ANALYSIS, answers: { direction: 'stay', time: 'evening' } },
+    { analysis: ANALYSIS, answers: { direction: 'stay', time: 'evening' }, seen: { film: [], music: [] } },
   ])
 })
 
@@ -121,4 +121,37 @@ test('starting over clears the text', async () => {
   await user.click(await screen.findByRole('button', { name: tr.startOver }))
 
   expect(screen.getByLabelText(tr.write.label)).toHaveValue('')
+})
+
+test('asks for more without the titles seen so far', async () => {
+  const second = { ...FILM, key: 'movie-2', title: 'Amelie' }
+  const { fetch, user } = start(analyzed(), recommended(), recommended([second], []), recommended([], []))
+  await write(user)
+  await answer(user)
+
+  await user.click(await screen.findByRole('button', { name: tr.results.more }))
+  expect(await screen.findByText('Amelie')).toBeInTheDocument()
+  expect(screen.queryByText('Komşum Totoro')).not.toBeInTheDocument()
+  expect(screen.getByText(tr.results.noneLeft)).toBeInTheDocument() // no more music
+
+  await user.click(screen.getByRole('button', { name: tr.results.more }))
+  expect(await screen.findAllByText(tr.results.noneLeft)).toHaveLength(2)
+  expect(screen.queryByRole('button', { name: tr.results.more })).not.toBeInTheDocument()
+  const seen = fetch.mock.calls.slice(1).map(([, init]) => JSON.parse(String(init?.body)).seen)
+  expect(seen).toEqual([
+    { film: [], music: [] },
+    { film: ['movie-1'], music: ['7'] },
+    { film: ['movie-1', 'movie-2'], music: ['7'] },
+  ])
+})
+
+test('keeps the current titles when asking for more fails', async () => {
+  const { user } = start(analyzed(), recommended(), new Response('{}', { status: 500 }))
+  await write(user)
+  await answer(user)
+
+  await user.click(await screen.findByRole('button', { name: tr.results.more }))
+
+  expect(await screen.findByText(tr.errors.recommend)).toBeInTheDocument()
+  expect(screen.getByText('Komşum Totoro')).toBeInTheDocument()
 })
