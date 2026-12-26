@@ -9,6 +9,7 @@ from app.schemas.candidate import FilmCandidate
 
 BASE_URL = "https://api.themoviedb.org/3"
 IMAGE_BASE_URL = "https://image.tmdb.org/t/p/w500"
+WEBSITE_URL = "https://www.themoviedb.org"
 
 # Longest time to wait for one TMDb answer.
 REQUEST_TIMEOUT_SECONDS = 10
@@ -210,6 +211,7 @@ def _candidate(result: _MovieResult | _TvResult, from_llm: bool) -> FilmCandidat
         year=year,
         overview=result.overview,
         image_url=poster,
+        url=f"{WEBSITE_URL}/{kind}/{result.id}",
         rating=result.vote_average,
         genre_ids=result.genre_ids,
         from_llm=from_llm,
