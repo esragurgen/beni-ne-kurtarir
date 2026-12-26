@@ -27,7 +27,7 @@ export default function App() {
     gcTime: 0,
     onSuccess: (response, request) => {
       if (response.type === 'support') return
-      const { film, music } = response.recommendations
+      const { film = [], music = [] } = response.recommendations
       setShown(response.recommendations)
       setSeen({
         film: [...request.seen.film, ...film.map((item) => item.key)],
@@ -57,7 +57,7 @@ export default function App() {
     if (analysis.data) {
       const current = analysis.data.analysis
       if (shown && answers) {
-        const shownCount = shown.film.length + shown.music.length
+        const shownCount = (shown.film?.length ?? 0) + (shown.music?.length ?? 0)
         return (
           <ResultsPage
             key={seen.film.length + seen.music.length} // new titles: start at the top

@@ -40,20 +40,25 @@ export function ResultsPage({
   failed,
 }: Props) {
   const empty = isRepeat ? tr.results.noneLeft : tr.results.emptyCategory
-  const hasAny = recommendations.film.length + recommendations.music.length > 0
+  const { film, music } = recommendations
+  const hasAny = Boolean(film?.length || music?.length)
   return (
     <div className="space-y-10">
       <Title>{tr.results.title}</Title>
-      <Category title={tr.results.categories.film} empty={empty}>
-        {recommendations.film.map((film) => (
-          <FilmCard key={film.key} film={film} />
-        ))}
-      </Category>
-      <Category title={tr.results.categories.music} empty={empty}>
-        {recommendations.music.map((song) => (
-          <MusicCard key={song.key} song={song} />
-        ))}
-      </Category>
+      {film && (
+        <Category title={tr.results.categories.film} empty={empty}>
+          {film.map((item) => (
+            <FilmCard key={item.key} film={item} />
+          ))}
+        </Category>
+      )}
+      {music && (
+        <Category title={tr.results.categories.music} empty={empty}>
+          {music.map((song) => (
+            <MusicCard key={song.key} song={song} />
+          ))}
+        </Category>
+      )}
       <div className="space-y-3">
         {hasAny && (
           <PrimaryButton type="button" onClick={onMore} disabled={loading}>

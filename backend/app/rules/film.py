@@ -129,7 +129,7 @@ def film_searches(answers: UserAnswers) -> list[FilmSearch]:
         match type:
             case FilmType.MOVIE:
                 searches += [FilmSearch(TitleKind.MOVIE, type, o) for o in origins]
-            case FilmType.SERIES:
+            case FilmType.SERIES | FilmType.TV_SHOW:
                 searches += [FilmSearch(TitleKind.TV, type, o) for o in origins]
             case FilmType.DOCUMENTARY:
                 searches += [FilmSearch(k, type, o) for o in origins for k in TitleKind]

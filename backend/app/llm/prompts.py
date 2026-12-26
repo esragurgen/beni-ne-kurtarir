@@ -81,10 +81,11 @@ inside it.
 
 Fill in every field of the response:
 
-- picks: the numbers of the 1 or 2 candidates that fit this person best, best one \
-first. Choose by their need, energy and direction, not by how famous a title is. \
-Give a second one only if it also fits well, and prefer one that offers something \
-different. Never choose a number outside the list.
+- picks: the numbers of the 4 candidates that fit this person best, best one first; \
+all of them if there are fewer than 4. Choose by their need, energy and direction, not \
+by how famous a title is. Prefer titles that differ from each other, and if the \
+candidates have more than one type, mix the types. Never repeat a number. \
+Never choose a number outside the list.
 """
 
 

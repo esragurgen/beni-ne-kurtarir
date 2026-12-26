@@ -5,8 +5,13 @@ import httpx
 import pytest
 
 from app.providers.base import ContentProvider
-from app.providers.film import MAX_CANDIDATES, MIN_GENRE_RESULTS, FilmProvider
-from app.providers.tmdb import THEME_KEYWORD_IDS, TMDbClient, create_http_client
+from app.providers.film import MAX_CANDIDATES, MAX_PAGE, MIN_GENRE_RESULTS, FilmProvider
+from app.providers.tmdb import (
+    PAGE_SIZE,
+    THEME_KEYWORD_IDS,
+    TMDbClient,
+    create_http_client,
+)
 from app.rules.film import MAX_EPISODE_MINUTES, MAX_MOVIE_MINUTES
 from app.schemas.analysis import EmotionAnalysis, Need
 from app.schemas.answers import Direction, TimeBudget, UserAnswers
@@ -438,7 +443,7 @@ async def test_whole_evening_keeps_long_suggestions(
 async def test_seen_titles_make_room_for_new_ones(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    many = [movie(100 + i, f"Movie {i}", 2000) for i in range(20)]
+    many = [movie(100 + i, f"Movie {i}", 2000) for i in range(40)]
     monkeypatch.setattr(f"{__name__}.DISCOVER_MOVIES", many)
     provider = make_provider(FakeTMDb())
     first = await provider.search_candidates(make_analysis(), ANSWERS)
@@ -491,6 +496,8 @@ async def test_movies_and_series_leave_out_the_other_types(
         show(3, "Documentary", 2010, [99]),
         show(4, "Cartoon", 2010, [16, 35]),
         show(5, "Korean comedy", 2010, [35]) | korean,
+        show(6, "Talk show", 2010, [10767, 35]),
+        show(7, "Drama with a wrong genre", 2010, [10764, 18]),
     ]
     monkeypatch.setattr(f"{__name__}.DISCOVER_SHOWS", shows)
 
@@ -500,7 +507,12 @@ async def test_movies_and_series_leave_out_the_other_types(
         )
         return [c.title for c in found if c.kind == "tv" and not c.from_llm]
 
-    assert await titles("series") == ["Cartoon", "Korean comedy"]
+    assert await titles("series") == [
+        "Cartoon",
+        "Korean comedy",
+        "Drama with a wrong genre",
+    ]
+    assert await titles("tv_show") == ["Talk show"]
     assert await titles("anime") == ["Anime"]
     assert await titles("kdrama") == ["K-drama"]
     assert await titles("documentary") == ["Documentary"]
@@ -540,3 +552,31 @@ async def test_search_widens_when_the_user_has_seen_most_titles(
     await make_provider(tmdb).search_candidates(make_analysis(), ANSWERS, ["movie-100"])
 
     assert tmdb.params("/discover/movie", "with_genres") == ["35,18", "35"]
+
+
+async def test_turkish_tv_shows_are_searched_once_with_either_genre() -> None:
+    tmdb = FakeTMDb()
+
+    await make_provider(tmdb).search_candidates(
+        make_analysis(), choosing(film_types=["tv_show"], film_origins=["turkish"])
+    )
+
+    assert tmdb.params("/discover/tv", "with_genres") == ["10764|10767"]
+    assert tmdb.params("/discover/tv", "vote_count.gte") == ["2"]
+    assert "/discover/movie" not in tmdb.paths
+
+
+async def test_next_page_is_read_when_everything_was_seen(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    many = [movie(100 + i, f"Movie {i}", 2000) for i in range(PAGE_SIZE)]
+    monkeypatch.setattr(f"{__name__}.DISCOVER_MOVIES", many)
+    tmdb = FakeTMDb()
+
+    await make_provider(tmdb).search_candidates(
+        make_analysis(), ANSWERS, seen=[f"movie-{100 + i}" for i in range(PAGE_SIZE)]
+    )
+
+    # Our fake sends the same titles for every page, so it stops at the limit.
+    pages = tmdb.params("/discover/movie", "page")
+    assert pages == ["1", "1", *(str(p) for p in range(2, MAX_PAGE + 1))]

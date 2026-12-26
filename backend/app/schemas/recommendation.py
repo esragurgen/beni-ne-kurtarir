@@ -3,7 +3,7 @@ from enum import StrEnum
 from pydantic import BaseModel, Field
 
 # How many titles the user sees in one category.
-MAX_PICKS = 2
+MAX_PICKS = 4
 
 
 class Category(StrEnum):

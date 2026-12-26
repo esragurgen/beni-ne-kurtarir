@@ -28,7 +28,7 @@ async def run_recommendation(
     providers: Mapping[Category, ContentProvider],
     seen: Mapping[Category, Collection[str]] | None = None,
 ) -> RecommendResponse:
-    """Recommend content in every category, or return a support answer.
+    """Recommend content in the categories the user wants, or return a support answer.
 
     The analysis comes back from the client, so risk_flag is checked again here.
     """
@@ -36,6 +36,8 @@ async def run_recommendation(
         return SupportResponse()
 
     seen = seen or {}
+    if answers.categories:
+        providers = {c: p for c, p in providers.items() if c in answers.categories}
     results = await asyncio.gather(
         *(
             _recommend(analysis, answers, llm, provider, seen.get(category, ()))
@@ -72,8 +74,8 @@ async def _recommend(
     chosen = _chosen(selection, candidates)
     if not chosen:
         logger.warning("Selection has no known candidate, using the first ones")
-        return _first(candidates)
-    return chosen
+    # The LLM may choose fewer; the next best candidates follow the rules too.
+    return _first([*chosen, *(c for c in candidates if c not in chosen)])
 
 
 def _chosen(

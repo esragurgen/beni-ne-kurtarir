@@ -16,7 +16,6 @@ def test_valid_answers_are_accepted() -> None:
     [
         {"direction": "maybe", "time": "short"},
         {"direction": "stay", "time": "forever"},
-        {"direction": "stay"},
         {"time": "evening"},
     ],
 )

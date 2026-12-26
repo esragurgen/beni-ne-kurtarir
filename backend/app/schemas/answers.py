@@ -3,6 +3,7 @@ from enum import StrEnum
 from pydantic import BaseModel, Field
 
 from app.schemas.analysis import TitleKind
+from app.schemas.recommendation import Category
 
 
 class Direction(StrEnum):
@@ -26,6 +27,7 @@ class FilmType(StrEnum):
     MOVIE = "movie"
     SERIES = "series"
     DOCUMENTARY = "documentary"  # movie or TV
+    TV_SHOW = "tv_show"  # game shows, talk shows, reality TV...
     ANIME = "anime"  # movie or TV
     KDRAMA = "kdrama"
 
@@ -42,7 +44,8 @@ class UserAnswers(BaseModel):
     """
 
     direction: Direction
-    time: TimeBudget
+    time: TimeBudget = TimeBudget.EVENING  # no limit; not asked for music only
+    categories: list[Category] = Field(default=[], max_length=len(Category))
     film_types: list[FilmType] = Field(default=[], max_length=len(FilmType))
     # Not used for anime and K-dramas, whose origin is already known.
     film_origins: list[Origin] = Field(default=[], max_length=len(Origin))

@@ -40,6 +40,7 @@ async function write(user: User) {
 }
 
 async function answer(user: User) {
+  await user.click(await screen.findByLabelText(tr.questions.mediums.both))
   await user.click(await screen.findByLabelText(tr.questions.directions.stay))
   await user.click(screen.getByLabelText(tr.questions.times.evening))
   await user.click(screen.getByRole('button', { name: tr.questions.submit }))
@@ -61,7 +62,7 @@ test('goes from text to recommendations and sends the text only once', async () 
   const bodies = fetch.mock.calls.map(([, init]) => JSON.parse(String(init?.body)))
   expect(bodies).toEqual([
     { text: 'yorgunum' },
-    { analysis: ANALYSIS, answers: { direction: 'stay', time: 'evening', ...NO_FILTERS }, seen: { film: [], music: [] } },
+    { analysis: ANALYSIS, answers: { direction: 'stay', categories: ['film', 'music'], time: 'evening', ...NO_FILTERS }, seen: { film: [], music: [] } },
   ])
 })
 
@@ -171,7 +172,7 @@ test('asks follow-up questions only for the chosen types and sends the filters',
   const { fetch, user } = start(analyzed(), recommended())
   const { filmTypeOptions, filmOrigins, animeKinds, animeKindOptions, musicOrigins, origins } = tr.questions
   await write(user)
-  await screen.findByText(tr.questions.filmTypes)
+  await user.click(await screen.findByLabelText(tr.questions.mediums.both))
   expect(screen.queryByText(filmOrigins)).not.toBeInTheDocument()
 
   await user.click(screen.getByLabelText(filmTypeOptions.kdrama))
@@ -189,6 +190,7 @@ test('asks follow-up questions only for the chosen types and sends the filters',
   await screen.findByText('Komşum Totoro')
   expect(JSON.parse(String(fetch.mock.lastCall?.[1]?.body)).answers).toEqual({
     direction: 'stay',
+    categories: ['film', 'music'],
     time: 'evening',
     film_types: ['kdrama', 'series'],
     film_origins: ['turkish'],
@@ -206,4 +208,26 @@ test('says when an overview is in English or missing', async () => {
   expect(await screen.findByText('A coach.')).toHaveAttribute('lang', 'en')
   expect(screen.getAllByText(tr.results.overviewInEnglish)).toHaveLength(1)
   expect(screen.getByText(tr.results.noOverview)).toBeInTheDocument()
+})
+
+test('asks and shows only what is needed for music', async () => {
+  const { fetch, user } = start(analyzed(), ok({ type: 'recommendations', recommendations: { music: [SONG] } }))
+  await write(user)
+  expect(await screen.findByText(tr.questions.medium)).toBeInTheDocument()
+
+  await user.click(screen.getByLabelText(tr.questions.mediums.watch))
+  await user.click(screen.getByLabelText(tr.questions.filmTypeOptions.series))
+  await user.click(screen.getByLabelText(tr.questions.mediums.listen))
+  expect(screen.queryByText(tr.questions.time)).not.toBeInTheDocument()
+  expect(screen.queryByText(tr.questions.filmTypes)).not.toBeInTheDocument()
+  await user.click(screen.getByLabelText(tr.questions.directions.stay))
+  await user.click(screen.getByRole('button', { name: tr.questions.submit }))
+
+  expect(await screen.findByText('Sezen Aksu')).toBeInTheDocument()
+  expect(screen.queryByText(tr.results.categories.film)).not.toBeInTheDocument()
+  expect(JSON.parse(String(fetch.mock.lastCall?.[1]?.body)).answers).toEqual({
+    direction: 'stay',
+    categories: ['music'],
+    ...NO_FILTERS,
+  })
 })
