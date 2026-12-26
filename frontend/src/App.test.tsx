@@ -155,3 +155,12 @@ test('keeps the current titles when asking for more fails', async () => {
   expect(await screen.findByText(tr.errors.recommend)).toBeInTheDocument()
   expect(screen.getByText('Komşum Totoro')).toBeInTheDocument()
 })
+
+test('credits TMDB with its logo and notice', async () => {
+  const { user } = start(analyzed(), recommended())
+  await write(user)
+  await answer(user)
+
+  expect(await screen.findByRole('img', { name: /TMDB/ })).toBeInTheDocument()
+  expect(screen.getByText(tr.credits.tmdb)).toBeInTheDocument()
+})
