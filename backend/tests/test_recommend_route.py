@@ -10,6 +10,7 @@ from app.config import Settings
 from app.llm.factory import get_llm_provider
 from app.main import app
 from app.providers.film import FilmProvider
+from app.schemas.api import MAX_SEEN
 from app.schemas.recommendation import Category, Selection
 from tests.fakes import ANALYSIS_DATA, FakeContentProvider, FakeLLM, make_film
 
@@ -82,3 +83,21 @@ def test_startup_opens_providers_and_shutdown_closes_them(
         assert not provider._tmdb._http.is_closed
 
     assert provider._tmdb._http.is_closed
+
+
+def test_seen_titles_are_not_returned_again() -> None:
+    body = BODY | {"seen": {"film": ["movie-1"]}}
+
+    response = make_client().post("/recommend", json=body)
+
+    titles = [f["title"] for f in response.json()["recommendations"]["film"]]
+    assert titles == ["Film 2"]
+
+
+@pytest.mark.parametrize(
+    "seen", [{"film": ["x"] * (MAX_SEEN + 1)}, {"film": ["x" * 41]}, {"game": []}]
+)
+def test_invalid_seen_list_is_rejected(seen: dict[str, list[str]]) -> None:
+    response = make_client().post("/recommend", json=BODY | {"seen": seen})
+
+    assert response.status_code == 422

@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import random
+from collections.abc import Collection
 from itertools import chain, zip_longest
 
 from app.providers.deezer import DeezerClient, DeezerError
@@ -25,7 +26,10 @@ class MusicProvider:
         self._rng = rng or random.Random()
 
     async def search_candidates(
-        self, analysis: EmotionAnalysis, answers: UserAnswers
+        self,
+        analysis: EmotionAnalysis,
+        answers: UserAnswers,
+        seen: Collection[str] = (),
     ) -> list[MusicCandidate]:
         """Return random songs for the user's moods, one song per artist.
 
@@ -36,7 +40,7 @@ class MusicProvider:
         playlists = await asyncio.gather(*(self._shuffled(mood) for mood in moods))
         by_artist: dict[str, MusicCandidate] = {}
         for song in chain(*zip_longest(*playlists)):
-            if song is not None:
+            if song is not None and song.key not in seen:
                 by_artist.setdefault(song.artist, song)
         return list(by_artist.values())[:MAX_CANDIDATES]
 

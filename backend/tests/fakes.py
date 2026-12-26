@@ -1,6 +1,6 @@
 """Test helpers shared by several test files."""
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Any
 
 from app.llm.base import LLMError
@@ -36,6 +36,7 @@ def make_analysis(risk_flag: bool = False) -> EmotionAnalysis:
 
 def make_film(number: int) -> FilmCandidate:
     return FilmCandidate(
+        key=f"movie-{number}",
         tmdb_id=number,
         kind=TitleKind.MOVIE,
         title=f"Film {number}",
@@ -92,7 +93,10 @@ class FakeContentProvider:
         self.calls = 0
 
     async def search_candidates(
-        self, analysis: EmotionAnalysis, answers: UserAnswers
+        self,
+        analysis: EmotionAnalysis,
+        answers: UserAnswers,
+        seen: Collection[str] = (),
     ) -> Sequence[AnyCandidate]:
         self.calls += 1
-        return self.candidates
+        return [c for c in self.candidates if c.key not in seen]

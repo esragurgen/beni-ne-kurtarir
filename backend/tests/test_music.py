@@ -168,3 +168,12 @@ async def test_deezer_down_returns_empty_list() -> None:
     provider = MusicProvider(make_client({}))
 
     assert await provider.search_candidates(make(MusicMood.CALM), STAY) == []
+
+
+async def test_seen_songs_are_left_out() -> None:
+    tracks = [track(1, "Duman"), track(2, "Duman"), track(3, "MFÖ")]
+    provider = MusicProvider(make_client({MusicMood.CALM: {"data": tracks}}))
+
+    songs = await provider.search_candidates(make(MusicMood.CALM), STAY, ["1", "3"])
+
+    assert [s.deezer_id for s in songs] == [2]  # another song by a seen artist is fine

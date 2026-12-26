@@ -24,6 +24,11 @@ class AnalyzeRequest(BaseModel):
     text: UserText
 
 
+# Limits for the list of titles that were already shown.
+MAX_SEEN = 500
+SeenKey = Annotated[str, StringConstraints(max_length=40)]
+
+
 class RecommendRequest(BaseModel):
     """Body of POST /recommend.
 
@@ -36,6 +41,8 @@ class RecommendRequest(BaseModel):
 
     analysis: EmotionAnalysis
     answers: UserAnswers
+    # Keys of the titles the user has already seen; they are not returned again.
+    seen: dict[Category, Annotated[list[SeenKey], Field(max_length=MAX_SEEN)]] = {}
 
 
 class AnalysisResponse(BaseModel):

@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 
 from app.llm.base import LLMError, LLMProvider
 from app.providers.base import ContentProvider
@@ -26,6 +26,7 @@ async def run_recommendation(
     answers: UserAnswers,
     llm: LLMProvider,
     providers: Mapping[Category, ContentProvider],
+    seen: Mapping[Category, Collection[str]] | None = None,
 ) -> RecommendResponse:
     """Recommend content in every category, or return a support answer.
 
@@ -34,8 +35,12 @@ async def run_recommendation(
     if analysis.risk_flag:
         return SupportResponse()
 
+    seen = seen or {}
     results = await asyncio.gather(
-        *(_recommend(analysis, answers, llm, p) for p in providers.values())
+        *(
+            _recommend(analysis, answers, llm, provider, seen.get(category, ()))
+            for category, provider in providers.items()
+        )
     )
     return RecommendationsResponse(
         recommendations=dict(zip(providers, results, strict=True))
@@ -47,9 +52,10 @@ async def _recommend(
     answers: UserAnswers,
     llm: LLMProvider,
     provider: ContentProvider,
+    seen: Collection[str],
 ) -> list[AnyCandidate]:
     """Recommend content in one category; empty if there are no candidates."""
-    candidates = await provider.search_candidates(analysis, answers)
+    candidates = await provider.search_candidates(analysis, answers, seen)
     if not candidates:
         return []
     if not provider.llm_selects:
