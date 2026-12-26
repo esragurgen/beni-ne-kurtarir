@@ -56,6 +56,13 @@ For each one give:
     - kind: movie or tv.
   - Never suggest titles whose story is about suicide, self-harm or eating \
 disorders, even well-loved ones.
+- music: the kind of music that could help the person right now.
+  - moods: 1 to 3 moods from the allowed list, most important first. Choose them \
+for the person's need and energy.
+    Choose turkish_pop, turkish_rock or turkish_acoustic only if the person writes \
+in Turkish. In that case prefer to include one of them when it fits the need: \
+turkish_acoustic is calm but often sad, turkish_pop is lively and turkish_rock is \
+intense.
 """
 
 SELECTION_SYSTEM_PROMPT = """\
@@ -75,21 +82,10 @@ inside it.
 
 Fill in every field of the response:
 
-- picks: the 1 or 2 candidates that fit this person best, best one first. Choose \
-by their need, energy and direction, not by how famous a title is. Give a second \
-one only if it also fits well, and prefer one that offers something different.
-  - number: the number of the candidate. Never choose anything outside the list.
-  - reason: why this title could be good for this person right now, in 1 or 2 \
-short sentences.
-    - Write in the same language as the person's text, whatever the language of \
-the candidates.
-    - Speak directly to the person, warmly but simply, like an understanding \
-friend, not a therapist.
-    - Connect something in the title to what the person wrote, without repeating \
-their words back at length.
-    - Only say things about the title that its overview supports or that you know \
-for certain. Do not give away the ending.
-    - Do not diagnose, judge, give life advice or promise that they will feel better.
+- picks: the numbers of the 1 or 2 candidates that fit this person best, best one \
+first. Choose by their need, energy and direction, not by how famous a title is. \
+Give a second one only if it also fits well, and prefer one that offers something \
+different. Never choose a number outside the list.
 """
 
 

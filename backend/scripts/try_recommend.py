@@ -1,4 +1,4 @@
-"""Run the whole flow with the real Gemini and TMDb APIs and print the result.
+"""Run the whole flow with the real Gemini, TMDb and Deezer APIs and print the result.
 
 Run from the backend folder:
 
@@ -22,6 +22,7 @@ from app.providers.base import ContentProvider
 from app.providers.factory import open_content_providers
 from app.schemas.answers import Direction, TimeBudget, UserAnswers
 from app.schemas.api import AnalysisResponse, RecommendationsResponse
+from app.schemas.candidate import MusicCandidate
 from app.schemas.recommendation import Category
 
 SAMPLES = [
@@ -64,10 +65,11 @@ async def try_sample(
     lines.append(f"recommendation: {time.perf_counter() - start:.1f} s")
     if not isinstance(result, RecommendationsResponse):
         return "\n".join([*lines, "SUPPORT"])
-    for category, recommendations in result.recommendations.items():
-        for r in recommendations:
-            lines.append(f"[{category}] {r.item.title} ({r.item.year}) {r.item.url}")
-            lines.append(f"    {r.reason}")
+    for category, items in result.recommendations.items():
+        for item in items:
+            lines.append(f"[{category}] {item.title} ({item.year}) {item.url}")
+            if isinstance(item, MusicCandidate):
+                lines.append(f"    {item.artist}, mood: {item.mood}")
     return "\n".join(lines)
 
 

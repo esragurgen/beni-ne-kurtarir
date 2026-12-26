@@ -6,7 +6,7 @@ from typing import Any
 from app.llm.base import LLMError
 from app.schemas.analysis import EmotionAnalysis, TitleKind
 from app.schemas.answers import UserAnswers
-from app.schemas.candidate import Candidate, FilmCandidate
+from app.schemas.candidate import AnyCandidate, Candidate, FilmCandidate
 from app.schemas.recommendation import Selection
 
 # A valid analysis as the LLM would send it (JSON-like data).
@@ -26,6 +26,7 @@ ANALYSIS_DATA: dict[str, Any] = {
             {"title": "Amélie", "year": 2001, "kind": "movie"},
         ],
     },
+    "music": {"moods": ["acoustic", "calm"]},
 }
 
 
@@ -85,12 +86,15 @@ class FakeLLM:
 class FakeContentProvider:
     """A ContentProvider that always finds the same candidates."""
 
-    def __init__(self, candidates: Sequence[FilmCandidate]) -> None:
+    def __init__(
+        self, candidates: Sequence[AnyCandidate], llm_selects: bool = True
+    ) -> None:
+        self.llm_selects = llm_selects
         self.candidates = candidates
         self.calls = 0
 
     async def search_candidates(
         self, analysis: EmotionAnalysis, answers: UserAnswers
-    ) -> Sequence[FilmCandidate]:
+    ) -> Sequence[AnyCandidate]:
         self.calls += 1
         return self.candidates

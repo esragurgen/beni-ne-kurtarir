@@ -31,6 +31,8 @@ MIN_GENRE_RESULTS = 5
 class FilmProvider:
     """ContentProvider for movies and TV shows, backed by TMDb."""
 
+    llm_selects = True
+
     def __init__(self, tmdb: TMDbClient) -> None:
         self._tmdb = tmdb
 

@@ -1,0 +1,170 @@
+import random
+from typing import Any
+
+import httpx
+import pytest
+
+from app.providers.base import ContentProvider
+from app.providers.deezer import (
+    MOOD_PLAYLIST_IDS,
+    DeezerClient,
+    DeezerError,
+    create_http_client,
+)
+from app.providers.music import MAX_CANDIDATES, MusicProvider
+from app.rules.music import EXCLUDED_WHEN_LEAVING, FALLBACK_MOOD, music_moods
+from app.schemas.analysis import EmotionAnalysis, MusicMood, Need
+from app.schemas.answers import Direction, TimeBudget, UserAnswers
+from tests.fakes import ANALYSIS_DATA
+
+pytestmark = pytest.mark.anyio
+
+STAY = UserAnswers(direction=Direction.STAY, time=TimeBudget.EVENING)
+LEAVE = UserAnswers(direction=Direction.LEAVE, time=TimeBudget.EVENING)
+
+
+def make(*moods: MusicMood, need: Need = Need.COMFORT) -> EmotionAnalysis:
+    data = ANALYSIS_DATA | {"need": need, "music": {"moods": list(moods)}}
+    return EmotionAnalysis.model_validate(data)
+
+
+def track(id: int, artist: str = "", **changes: Any) -> dict[str, Any]:
+    return {
+        "id": id,
+        "title": f"Song {id}",
+        "link": f"https://www.deezer.com/track/{id}",
+        "readable": True,
+        "explicit_lyrics": False,
+        "artist": {"name": artist or f"Artist {id}"},
+        "album": {"cover_big": f"https://img/{id}.jpg"},
+    } | changes
+
+
+def make_client(playlists: dict[MusicMood, object]) -> DeezerClient:
+    """A Deezer that knows only these playlists; others answer like a deleted one."""
+    by_path = {
+        f"/playlist/{MOOD_PLAYLIST_IDS[mood]}/tracks": body
+        for mood, body in playlists.items()
+    }
+    missing = {"error": {"type": "DataException", "message": "no data", "code": 800}}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=by_path.get(request.url.path, missing))
+
+    return DeezerClient(create_http_client(httpx.MockTransport(handler)))
+
+
+# --- rules ---
+
+
+@pytest.mark.parametrize("sad", [MusicMood.MELANCHOLIC, MusicMood.TURKISH_ACOUSTIC])
+def test_sad_music_is_only_for_staying(sad: MusicMood) -> None:
+    analysis = make(sad, MusicMood.CALM)
+
+    assert music_moods(analysis, STAY) == [sad, MusicMood.CALM]
+    assert music_moods(analysis, LEAVE) == [MusicMood.CALM]
+
+
+@pytest.mark.parametrize("need", list(Need))
+def test_fallback_mood_is_allowed_for_every_need(need: Need) -> None:
+    moods = music_moods(make(MusicMood.MELANCHOLIC, need=need), LEAVE)
+
+    assert moods == [FALLBACK_MOOD[need]]
+    assert moods[0] not in EXCLUDED_WHEN_LEAVING
+
+
+def test_every_mood_has_its_own_playlist() -> None:
+    assert set(MOOD_PLAYLIST_IDS) == set(MusicMood)
+    assert len(set(MOOD_PLAYLIST_IDS.values())) == len(MusicMood)
+
+
+# --- client ---
+
+
+async def test_track_fields_are_read() -> None:
+    client = make_client({MusicMood.CALM: {"data": [track(1, "Sezen Aksu")]}})
+
+    [song] = await client.tracks(MusicMood.CALM)
+
+    assert (song.deezer_id, song.title, song.artist) == (1, "Song 1", "Sezen Aksu")
+    assert song.url == "https://www.deezer.com/track/1"
+    assert song.image_url == "https://img/1.jpg"
+    assert song.mood is MusicMood.CALM
+
+
+async def test_explicit_and_unplayable_tracks_are_dropped() -> None:
+    tracks = [track(1, explicit_lyrics=True), track(2, readable=False), track(3)]
+    client = make_client({MusicMood.CALM: {"data": tracks}})
+
+    assert [s.deezer_id for s in await client.tracks(MusicMood.CALM)] == [3]
+
+
+async def test_error_with_status_200_raises() -> None:
+    with pytest.raises(DeezerError):
+        await make_client({}).tracks(MusicMood.CALM)
+
+
+async def test_http_and_network_errors_raise() -> None:
+    def fail(request: httpx.Request) -> httpx.Response:
+        if "limit" in request.url.params:
+            raise httpx.ConnectError("refused", request=request)
+        return httpx.Response(500)
+
+    for transport in (
+        httpx.MockTransport(fail),
+        httpx.MockTransport(lambda _: httpx.Response(500)),
+    ):
+        with pytest.raises(DeezerError):
+            await DeezerClient(create_http_client(transport)).tracks(MusicMood.CALM)
+
+
+# --- provider ---
+
+
+async def test_moods_take_turns_with_the_first_mood_first() -> None:
+    client = make_client(
+        {
+            MusicMood.CALM: {"data": [track(i) for i in range(1, 30)]},
+            MusicMood.LOFI: {"data": [track(i) for i in range(101, 130)]},
+        }
+    )
+    provider: ContentProvider = MusicProvider(client)
+
+    songs = await provider.search_candidates(make(MusicMood.CALM, MusicMood.LOFI), STAY)
+
+    moods = [s.mood for s in songs if s.category == "music"]
+    assert moods == [MusicMood.CALM, MusicMood.LOFI] * (MAX_CANDIDATES // 2)
+
+
+async def test_songs_change_between_requests() -> None:
+    client = make_client({MusicMood.CALM: {"data": [track(i) for i in range(50)]}})
+    provider = MusicProvider(client, random.Random(1))
+
+    first = await provider.search_candidates(make(MusicMood.CALM), STAY)
+    second = await provider.search_candidates(make(MusicMood.CALM), STAY)
+
+    assert first != second
+
+
+async def test_one_song_per_artist() -> None:
+    tracks = [track(1, "Duman"), track(2, "Duman"), track(3, "MFÖ")]
+    provider = MusicProvider(make_client({MusicMood.CALM: {"data": tracks}}))
+
+    songs = await provider.search_candidates(make(MusicMood.CALM), STAY)
+
+    assert sorted(s.artist for s in songs) == ["Duman", "MFÖ"]
+
+
+async def test_missing_playlist_is_skipped(caplog: pytest.LogCaptureFixture) -> None:
+    provider = MusicProvider(make_client({MusicMood.LOFI: {"data": [track(1)]}}))
+
+    songs = await provider.search_candidates(make(MusicMood.CALM, MusicMood.LOFI), STAY)
+
+    assert [s.deezer_id for s in songs] == [1]
+    assert "Deezer request skipped" in caplog.text
+
+
+async def test_deezer_down_returns_empty_list() -> None:
+    provider = MusicProvider(make_client({}))
+
+    assert await provider.search_candidates(make(MusicMood.CALM), STAY) == []

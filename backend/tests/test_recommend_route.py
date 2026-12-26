@@ -10,7 +10,7 @@ from app.config import Settings
 from app.llm.factory import get_llm_provider
 from app.main import app
 from app.providers.film import FilmProvider
-from app.schemas.recommendation import Category, Pick, Selection
+from app.schemas.recommendation import Category, Selection
 from tests.fakes import ANALYSIS_DATA, FakeContentProvider, FakeLLM, make_film
 
 BODY: dict[str, Any] = {
@@ -28,7 +28,7 @@ def clear_overrides() -> Iterator[None]:
 
 
 def make_client() -> TestClient:
-    llm = FakeLLM(selection=Selection(picks=[Pick(number=2, reason="Sana iyi gelir.")]))
+    llm = FakeLLM(selection=Selection(picks=[2]))
     providers = {Category.FILM: FakeContentProvider([make_film(1), make_film(2)])}
     app.dependency_overrides[get_llm_provider] = lambda: llm
     app.dependency_overrides[get_content_providers] = lambda: providers
@@ -42,9 +42,8 @@ def test_recommendations_are_returned() -> None:
     body = response.json()
     assert body["type"] == "recommendations"
     [film] = body["recommendations"]["film"]
-    assert film["reason"] == "Sana iyi gelir."
-    assert film["item"]["title"] == "Film 2"
-    assert film["item"]["url"] == "https://www.themoviedb.org/movie/2"
+    assert film["title"] == "Film 2"
+    assert film["url"] == "https://www.themoviedb.org/movie/2"
 
 
 def test_risk_flag_returns_only_support() -> None:
@@ -76,7 +75,6 @@ def test_startup_opens_providers_and_shutdown_closes_them(
         gemini_api_key="fake-gemini-key",
         gemini_model="fake-model",
         tmdb_read_access_token="fake-tmdb-token",
-        lastfm_api_key="fake-lastfm-key",
     )
     monkeypatch.setattr(main, "get_settings", lambda: settings)
 

@@ -1,8 +1,8 @@
-from typing import ClassVar
+from typing import Annotated, ClassVar, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from app.schemas.analysis import TitleKind
+from app.schemas.analysis import MusicMood, TitleKind
 
 
 class Candidate(BaseModel):
@@ -26,6 +26,7 @@ class FilmCandidate(Candidate):
         "overview",
     }
 
+    category: Literal["film"] = "film"
     tmdb_id: int
     kind: TitleKind
     original_title: str
@@ -35,5 +36,16 @@ class FilmCandidate(Candidate):
     from_llm: bool  # True if the LLM suggested it, False if found by genre
 
 
-# Every candidate type; becomes a union when a new category is added.
-AnyCandidate = FilmCandidate
+class MusicCandidate(Candidate):
+    """A song on Deezer. Never give it to an LLM: Deezer's terms forbid it."""
+
+    category: Literal["music"] = "music"
+    deezer_id: int  # for Deezer's player widget
+    artist: str
+    mood: MusicMood
+
+
+# Every candidate type; add new categories here.
+AnyCandidate = Annotated[
+    FilmCandidate | MusicCandidate, Field(discriminator="category")
+]

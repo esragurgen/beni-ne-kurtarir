@@ -28,7 +28,7 @@ class LLMProvider(Protocol):
         answers: UserAnswers,
         candidates: Sequence[Candidate],
     ) -> Selection:
-        """Choose the best candidates for the user and explain each choice.
+        """Choose the best candidates for the user.
 
         Candidates are numbered from 1. The numbers in the result are not
         checked against the list; the caller must do it.

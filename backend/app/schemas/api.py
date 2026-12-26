@@ -4,7 +4,8 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.schemas.analysis import EmotionAnalysis
 from app.schemas.answers import UserAnswers
-from app.schemas.recommendation import Category, Recommendation
+from app.schemas.candidate import AnyCandidate
+from app.schemas.recommendation import Category
 
 # Longest text we send to the LLM. Limits cost and misuse.
 MAX_TEXT_LENGTH = 2000
@@ -57,7 +58,7 @@ class RecommendationsResponse(BaseModel):
     """Normal answer: up to MAX_PICKS titles for every category."""
 
     type: Literal["recommendations"] = "recommendations"
-    recommendations: dict[Category, list[Recommendation]]
+    recommendations: dict[Category, list[AnyCandidate]]
 
 
 class ErrorResponse(BaseModel):
