@@ -62,7 +62,7 @@ class SupportResponse(BaseModel):
 
 
 class RecommendationsResponse(BaseModel):
-    """Normal answer: up to MAX_PICKS titles for every category."""
+    """Normal answer: up to MAX_PICKS titles for every category the user wants."""
 
     type: Literal["recommendations"] = "recommendations"
     recommendations: dict[Category, list[AnyCandidate]]

@@ -41,7 +41,8 @@ def test_recommendations_are_returned() -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["type"] == "recommendations"
-    [film] = body["recommendations"]["film"]
+    film, other = body["recommendations"]["film"]  # the choice first
+    assert other["title"] == "Film 1"
     assert film["title"] == "Film 2"
     assert film["url"] == "https://www.themoviedb.org/movie/2"
 

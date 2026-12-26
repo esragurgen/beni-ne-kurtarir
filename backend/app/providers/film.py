@@ -6,7 +6,10 @@ from itertools import chain, zip_longest
 from app.providers.tmdb import (
     DEFAULT_QUALITY,
     FILM_GENRE_IDS,
+    NOT_TV_SHOW_GENRE_IDS,
+    PAGE_SIZE,
     THEME_KEYWORD_IDS,
+    TV_SHOW_GENRE_IDS,
     TYPE_GENRE_IDS,
     TYPE_LANGUAGES,
     Quality,
@@ -26,16 +29,21 @@ from app.schemas.candidate import FilmCandidate
 
 logger = logging.getLogger(__name__)
 
-MAX_CANDIDATES = 10
+MAX_CANDIDATES = 16  # the LLM chooses from these
 
 # When a search finds fewer new titles, it is repeated with fewer genres.
 MIN_GENRE_RESULTS = 5
+
+# Last page to read when the user has already seen the titles before it.
+MAX_PAGE = 5
 
 TURKISH = "tr"  # TMDb language code
 
 # Few people vote for these on TMDb, so the default would leave almost nothing.
 TURKISH_QUALITY = Quality(min_votes=20, min_rating=6.5)
 TURKISH_DOCUMENTARY_QUALITY = Quality(min_votes=5, min_rating=6)
+TURKISH_TV_SHOW_QUALITY = Quality(min_votes=2, min_rating=6)
+TV_SHOW_QUALITY = Quality(min_votes=50, min_rating=6.5)
 SPECIAL_TYPE_QUALITY = Quality(min_votes=200, min_rating=7)
 
 
@@ -112,13 +120,21 @@ class FilmProvider:
     async def _discover(
         self, search: FilmSearch, rules: FilmRules, seen: Collection[str]
     ) -> list[FilmCandidate]:
-        """Find new titles for one search, with fewer genres if there are too few."""
+        """Find new titles for one search.
+
+        If there are too few, continue with fewer genres, then with more pages.
+        """
         without_genres = set(_tmdb_ids(rules.excluded_genres, search.kind))
         if search.type in (FilmType.MOVIE, FilmType.SERIES):
             without_genres.add(TYPE_GENRE_IDS[FilmType.DOCUMENTARY])
+        if search.type is FilmType.TV_SHOW:
+            without_genres.update(NOT_TV_SHOW_GENRE_IDS)
 
         found: list[FilmCandidate] = []
-        for genre_ids in _genre_steps(search, rules):
+        steps = _genre_steps(search, rules)
+        requests = [(genre_ids, 1) for genre_ids in steps]
+        requests += [(steps[-1], page) for page in range(2, MAX_PAGE + 1) if steps]
+        for genre_ids, page in requests:
             titles = await _skip_errors(
                 self._tmdb.discover(
                     genre_ids,
@@ -128,6 +144,8 @@ class FilmProvider:
                     without_keyword_ids=sorted(_keyword_ids(rules.excluded_themes)),
                     max_runtime=_max_runtime(rules, search.kind),
                     original_language=_language(search),
+                    any_genre=search.type is FilmType.TV_SHOW,
+                    page=page,
                     quality=_quality(search),
                 )
             )
@@ -135,7 +153,8 @@ class FilmProvider:
                 break
             found += [c for c in titles if c.key not in seen and _fits(c, search)]
             found = _unique(found)
-            if len(found) >= MIN_GENRE_RESULTS:
+            is_last_page = genre_ids == steps[-1] and len(titles) < PAGE_SIZE
+            if len(found) >= MIN_GENRE_RESULTS or is_last_page:
                 break
         return found
 
@@ -157,6 +176,10 @@ def _genre_steps(search: FilmSearch, rules: FilmRules) -> list[list[int]]:
     "None" is only for a filtered search: there the user's choice still says
     what to look for. The genre that defines the type is in every step.
     """
+    if search.type is FilmType.TV_SHOW:
+        # Few titles, and TMDb cannot mix "one of" with "all of": the LLM looks at
+        # the mood when it chooses.
+        return [TV_SHOW_GENRE_IDS]
     genre_ids = _tmdb_ids(rules.genres, search.kind)
     if search.type is None and search.origin is None:
         steps = [genre_ids, genre_ids[:1]] if genre_ids else []
@@ -182,7 +205,11 @@ def _quality(search: FilmSearch) -> Quality:
     if search.origin is Origin.TURKISH:
         if search.type is FilmType.DOCUMENTARY:
             return TURKISH_DOCUMENTARY_QUALITY
+        if search.type is FilmType.TV_SHOW:
+            return TURKISH_TV_SHOW_QUALITY
         return TURKISH_QUALITY
+    if search.type is FilmType.TV_SHOW:
+        return TV_SHOW_QUALITY
     return SPECIAL_TYPE_QUALITY if search.type in TYPE_GENRE_IDS else DEFAULT_QUALITY
 
 

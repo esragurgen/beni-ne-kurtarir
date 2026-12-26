@@ -14,7 +14,7 @@ from tests.fakes import FakeContentProvider, FakeLLM, make_analysis, make_film
 pytestmark = pytest.mark.anyio
 
 ANSWERS = UserAnswers(direction=Direction.STAY, time=TimeBudget.EVENING)
-FILMS = [make_film(1), make_film(2), make_film(3)]
+FILMS = [make_film(number) for number in range(1, 7)]
 
 
 def picks(*numbers: int) -> Selection:
@@ -36,29 +36,29 @@ def film_results(response: RecommendResponse) -> list[str]:
 
 
 async def test_picks_are_returned_in_order() -> None:
-    llm = FakeLLM(selection=picks(3, 1))
+    llm = FakeLLM(selection=picks(5, 3, 6, 1))
 
     response = await recommend(llm, FakeContentProvider(FILMS))
 
-    assert film_results(response) == ["Film 3", "Film 1"]
+    assert film_results(response) == ["Film 5", "Film 3", "Film 6", "Film 1"]
     assert llm.offered == [FILMS]
 
 
-@pytest.mark.parametrize("bad", [0, -1, 4, 99])
+@pytest.mark.parametrize("bad", [0, -1, 7, 99])
 async def test_unknown_number_is_dropped(bad: int) -> None:
     llm = FakeLLM(selection=picks(bad, 2))
 
     response = await recommend(llm, FakeContentProvider(FILMS))
 
-    assert film_results(response) == ["Film 2"]
+    assert film_results(response) == ["Film 2", "Film 1", "Film 3", "Film 4"]
 
 
-async def test_repeated_number_is_returned_once() -> None:
+async def test_repeated_number_is_returned_once_and_the_list_is_filled() -> None:
     llm = FakeLLM(selection=picks(2, 2))
 
     response = await recommend(llm, FakeContentProvider(FILMS))
 
-    assert film_results(response) == ["Film 2"]
+    assert film_results(response) == ["Film 2", "Film 1", "Film 3", "Film 4"]
 
 
 @pytest.mark.parametrize(
@@ -72,7 +72,7 @@ async def test_failed_selection_returns_first_candidates(
 
     response = await recommend(llm, FakeContentProvider(FILMS))
 
-    assert film_results(response) == ["Film 1", "Film 2"]
+    assert film_results(response) == ["Film 1", "Film 2", "Film 3", "Film 4"]
     assert caplog.text  # the failure is logged
 
 
@@ -101,5 +101,20 @@ async def test_provider_can_keep_its_candidates_from_the_llm() -> None:
 
     response = await recommend(llm, FakeContentProvider(FILMS, llm_selects=False))
 
-    assert film_results(response) == ["Film 1", "Film 2"]
+    assert film_results(response) == ["Film 1", "Film 2", "Film 3", "Film 4"]
+    assert llm.offered == []
+
+
+async def test_only_the_chosen_categories_are_searched() -> None:
+    film, music = FakeContentProvider(FILMS), FakeContentProvider([])
+    llm = FakeLLM(selection=picks(1))
+    answers = ANSWERS.model_copy(update={"categories": [Category.MUSIC]})
+
+    response = await run_recommendation(
+        make_analysis(), answers, llm, {Category.FILM: film, Category.MUSIC: music}
+    )
+
+    assert isinstance(response, RecommendationsResponse)
+    assert set(response.recommendations) == {Category.MUSIC}
+    assert (film.calls, music.calls) == (0, 1)
     assert llm.offered == []

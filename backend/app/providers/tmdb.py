@@ -25,6 +25,10 @@ FALLBACK_LANGUAGE = "en-US"
 YEAR_TOLERANCE = 1
 
 
+# How many titles TMDb puts on one page.
+PAGE_SIZE = 20
+
+
 class Quality(NamedTuple):
     """How well-known and well-rated a title found by genre must be."""
 
@@ -89,6 +93,11 @@ TYPE_GENRE_IDS: dict[FilmType, int] = {
     FilmType.ANIME: 16,  # animation
     FilmType.KDRAMA: 18,  # drama
 }
+# A TV show has one of these genres: reality, talk. They are not moods, so the LLM
+# cannot choose them.
+TV_SHOW_GENRE_IDS = [10764, 10767]
+# ...and none of these: drama and war (series with a wrong genre), news.
+NOT_TV_SHOW_GENRE_IDS = [18, 10768, 10763]
 TYPE_LANGUAGES: dict[FilmType, str] = {FilmType.ANIME: "ja", FilmType.KDRAMA: "ko"}
 
 # TMDb keywords (shared by movies and TV) for each sensitive theme. Keywords are
@@ -237,7 +246,12 @@ def _film_type(kind: TitleKind, genre_ids: list[int], language: str) -> FilmType
             continue
         if TYPE_GENRE_IDS[type] in genre_ids and language == TYPE_LANGUAGES[type]:
             return type
-    return FilmType.MOVIE if kind is TitleKind.MOVIE else FilmType.SERIES
+    if kind is TitleKind.MOVIE:
+        return FilmType.MOVIE
+    is_show = not set(genre_ids).isdisjoint(TV_SHOW_GENRE_IDS)
+    if is_show and set(genre_ids).isdisjoint(NOT_TV_SHOW_GENRE_IDS):
+        return FilmType.TV_SHOW
+    return FilmType.SERIES
 
 
 def _candidate(result: _MovieResult | _TvResult, from_llm: bool) -> FilmCandidate:
@@ -324,18 +338,22 @@ class TMDbClient:
         without_keyword_ids: list[int] | None = None,
         max_runtime: int | None = None,
         original_language: str | None = None,
+        any_genre: bool = False,
+        page: int = 1,
         quality: Quality = DEFAULT_QUALITY,
         language: str = DEFAULT_LANGUAGE,
     ) -> list[FilmCandidate]:
         """Return popular, well-rated titles that have all of the genres.
 
-        No genres means any genre. original_language is what the title was made
-        in; language is only for the answer's texts.
+        With any_genre, one of the genres is enough. No genres means no filter.
+        original_language is what the title was made in; language is only for the
+        answer's texts.
 
         Titles with any of without_genre_ids or without_keyword_ids are left
         out. max_runtime is in minutes; for TV it limits the length of an episode.
         """
         params = {
+            "page": str(page),
             "sort_by": "popularity.desc",
             "vote_average.gte": str(quality.min_rating),
             "vote_count.gte": str(quality.min_votes),
@@ -343,7 +361,8 @@ class TMDbClient:
             "language": language,
         }
         if genre_ids:
-            params["with_genres"] = _join(genre_ids)  # AND: all of them
+            separator = "|" if any_genre else ","  # OR / AND
+            params["with_genres"] = separator.join(str(i) for i in genre_ids)
         if original_language is not None:
             params["with_original_language"] = original_language
         if without_genre_ids:
