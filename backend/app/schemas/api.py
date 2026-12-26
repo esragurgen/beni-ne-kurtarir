@@ -27,13 +27,13 @@ class AnalyzeRequest(BaseModel):
 class RecommendRequest(BaseModel):
     """Body of POST /recommend.
 
-    Nothing is stored between requests, so the client sends the text and the
-    analysis from POST /analyze again, together with the user's answers.
+    Nothing is stored between requests, so the client sends the analysis
+    from POST /analyze back with the user's answers. The user's text is not
+    needed: it goes to the LLM only once, in POST /analyze.
     """
 
     model_config = ConfigDict(hide_input_in_errors=True)  # contains user feelings
 
-    text: UserText
     analysis: EmotionAnalysis
     answers: UserAnswers
 

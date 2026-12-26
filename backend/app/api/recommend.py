@@ -26,11 +26,9 @@ async def recommend(
         Mapping[Category, ContentProvider], Depends(get_content_providers)
     ],
 ) -> RecommendResponse:
-    """Recommend content for an analyzed text. Returns titles or a support answer.
+    """Recommend content for an analysis. Returns titles or a support answer.
 
     A category is empty when nothing is found. When the LLM is
     unavailable, the first titles that follow the rules are returned.
     """
-    return await run_recommendation(
-        body.text, body.analysis, body.answers, llm, providers
-    )
+    return await run_recommendation(body.analysis, body.answers, llm, providers)

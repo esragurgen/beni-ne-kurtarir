@@ -23,7 +23,6 @@ class LLMProvider(Protocol):
 
     async def select(
         self,
-        text: str,
         analysis: EmotionAnalysis,
         answers: UserAnswers,
         candidates: Sequence[Candidate],

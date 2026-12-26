@@ -47,12 +47,11 @@ class GeminiProvider:
 
     async def select(
         self,
-        text: str,
         analysis: EmotionAnalysis,
         answers: UserAnswers,
         candidates: Sequence[Candidate],
     ) -> Selection:
-        content = selection_content(text, analysis, answers, candidates)
+        content = selection_content(analysis, answers, candidates)
         return await self._generate(SELECTION_SYSTEM_PROMPT, content, Selection)
 
     async def _generate[T: BaseModel](

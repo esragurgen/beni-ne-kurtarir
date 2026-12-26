@@ -181,7 +181,7 @@ VALID_SELECTION = json.dumps({"picks": [1]})
 
 
 async def select(provider: GeminiProvider) -> Selection:
-    return await provider.select(USER_TEXT, make_analysis(), ANSWERS, [make_film(1)])
+    return await provider.select(make_analysis(), ANSWERS, [make_film(1)])
 
 
 async def test_selection_is_returned() -> None:

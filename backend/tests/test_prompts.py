@@ -46,7 +46,7 @@ def test_film_titles_avoid_always_excluded_themes() -> None:
 def selection_data() -> dict[str, object]:
     answers = UserAnswers(direction=Direction.LEAVE, time=TimeBudget.SHORT)
     films = [make_film(1), make_film(2)]
-    content = selection_content("yorgunum", make_analysis(), answers, films)
+    content = selection_content(make_analysis(), answers, films)
     data: dict[str, object] = json.loads(content)
     return data
 
@@ -69,7 +69,7 @@ def test_selection_prompt_explains_every_answer_value(value: str) -> None:
 def test_selection_content_numbers_candidates_and_hides_internal_fields() -> None:
     data = selection_data()
 
-    assert data["text"] == "yorgunum"
+    assert "text" not in data  # the user's text goes to the LLM only once
     assert data["direction"] == "leave"
     assert data["candidates"] == [
         {

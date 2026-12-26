@@ -61,7 +61,7 @@ async def try_sample(
     lines.append(f"analysis: {time.perf_counter() - start:.1f} s")
 
     start = time.perf_counter()
-    result = await run_recommendation(text, analysis, answers, llm, providers)
+    result = await run_recommendation(analysis, answers, llm, providers)
     lines.append(f"recommendation: {time.perf_counter() - start:.1f} s")
     if not isinstance(result, RecommendationsResponse):
         return "\n".join([*lines, "SUPPORT"])
