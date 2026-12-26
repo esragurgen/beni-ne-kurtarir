@@ -12,7 +12,7 @@ from app.providers.deezer import (
     create_http_client,
 )
 from app.providers.music import MAX_CANDIDATES, MusicProvider
-from app.rules.music import FALLBACK_MOOD, music_moods
+from app.rules.music import EXCLUDED_WHEN_LEAVING, FALLBACK_MOOD, music_moods
 from app.schemas.analysis import EmotionAnalysis, MusicMood, Need
 from app.schemas.answers import Direction, TimeBudget, UserAnswers
 from tests.fakes import ANALYSIS_DATA
@@ -57,10 +57,11 @@ def make_client(playlists: dict[MusicMood, object]) -> DeezerClient:
 # --- rules ---
 
 
-def test_melancholic_music_is_only_for_staying() -> None:
-    analysis = make(MusicMood.MELANCHOLIC, MusicMood.CALM)
+@pytest.mark.parametrize("sad", [MusicMood.MELANCHOLIC, MusicMood.TURKISH_ACOUSTIC])
+def test_sad_music_is_only_for_staying(sad: MusicMood) -> None:
+    analysis = make(sad, MusicMood.CALM)
 
-    assert music_moods(analysis, STAY) == [MusicMood.MELANCHOLIC, MusicMood.CALM]
+    assert music_moods(analysis, STAY) == [sad, MusicMood.CALM]
     assert music_moods(analysis, LEAVE) == [MusicMood.CALM]
 
 
@@ -69,7 +70,7 @@ def test_fallback_mood_is_allowed_for_every_need(need: Need) -> None:
     moods = music_moods(make(MusicMood.MELANCHOLIC, need=need), LEAVE)
 
     assert moods == [FALLBACK_MOOD[need]]
-    assert moods != [MusicMood.MELANCHOLIC]
+    assert moods[0] not in EXCLUDED_WHEN_LEAVING
 
 
 def test_every_mood_has_its_own_playlist() -> None:

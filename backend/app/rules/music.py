@@ -7,7 +7,8 @@ from app.schemas.analysis import EmotionAnalysis, MusicMood, Need
 from app.schemas.answers import Direction, UserAnswers
 
 # Moods that keep the user in a feeling they want to leave.
-EXCLUDED_WHEN_LEAVING = frozenset({MusicMood.MELANCHOLIC})
+# The Turkish acoustic playlist is calm, but many of its songs are about breakups.
+EXCLUDED_WHEN_LEAVING = frozenset({MusicMood.MELANCHOLIC, MusicMood.TURKISH_ACOUSTIC})
 
 # Used when the rules remove every mood the LLM chose.
 FALLBACK_MOOD: dict[Need, MusicMood] = {
