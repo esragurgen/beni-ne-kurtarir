@@ -24,6 +24,7 @@ def movie(id: int, title: str, year: int, genres: Sequence[int] = ()) -> dict[st
         "id": id,
         "title": title,
         "original_title": title,
+        "overview": "Overview",  # else an English one is requested
         "release_date": f"{year}-01-01",
         "genre_ids": list(genres),
     }
@@ -34,6 +35,7 @@ def show(id: int, name: str, year: int, genres: Sequence[int] = ()) -> dict[str,
         "id": id,
         "name": name,
         "original_name": name,
+        "overview": "Overview",
         "first_air_date": f"{year}-01-01",
         "genre_ids": list(genres),
     }

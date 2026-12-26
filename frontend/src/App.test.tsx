@@ -196,3 +196,14 @@ test('asks follow-up questions only for the chosen types and sends the filters',
     music_origins: ['foreign'],
   })
 })
+
+test('says when an overview is in English or missing', async () => {
+  const english = { ...FILM, key: 'tv-1', overview: 'A coach.', overview_in_english: true }
+  const { user } = start(analyzed(), recommended([english, { ...FILM, overview: '' }]))
+  await write(user)
+  await answer(user)
+
+  expect(await screen.findByText('A coach.')).toHaveAttribute('lang', 'en')
+  expect(screen.getAllByText(tr.results.overviewInEnglish)).toHaveLength(1)
+  expect(screen.getByText(tr.results.noOverview)).toBeInTheDocument()
+})

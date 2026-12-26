@@ -41,6 +41,8 @@ export interface FilmItem extends Item {
   tmdb_id: number
   type: FilmType
   overview: string
+  /** True when there is no Turkish overview. */
+  overview_in_english: boolean
 }
 
 export interface MusicItem extends Item {

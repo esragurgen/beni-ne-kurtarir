@@ -37,6 +37,8 @@ export const tr = {
     title: 'Bunlar iyi gelebilir',
     categories: { film: 'İzle', music: 'Dinle' },
     emptyCategory: 'Burada şu an uygun bir şey bulamadık.',
+    overviewInEnglish: 'Konunun Türkçesi yok, İngilizcesi:',
+    noOverview: 'Bu yapımın konusu bulunamadı.',
     openTmdb: "TMDB'de aç",
     openDeezer: "Deezer'da aç",
     play: 'Dinle',
