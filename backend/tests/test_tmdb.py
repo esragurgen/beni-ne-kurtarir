@@ -387,3 +387,18 @@ async def test_original_title_is_kept_when_the_english_one_fails() -> None:
     found = await make_client(handler).discover([16], TitleKind.TV)
 
     assert [c.title for c in found] == ["ドラえもん"]
+
+
+async def test_missing_overview_is_filled_in_from_english() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        english = request.url.params["language"] == "en-US"
+        missing = SHOW | {"id": 1, "overview": "A coach." if english else ""}
+        translated = SHOW | {"overview": "In English" if english else "Türkçe"}
+        return httpx.Response(200, json={"results": [missing, translated]})
+
+    found = await make_client(handler).discover([35], TitleKind.TV)
+
+    assert [(c.overview, c.overview_in_english) for c in found] == [
+        ("A coach.", True),
+        ("Türkçe", False),
+    ]

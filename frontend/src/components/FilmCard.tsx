@@ -11,7 +11,10 @@ export function FilmCard({ film }: { film: FilmItem }) {
       <div className="min-w-0">
         <h3 className="text-xl font-bold wrap-break-word">{film.title}</h3>
         <p className="text-sm text-sand">{details}</p>
-        {film.overview && <p className="mt-2 leading-relaxed">{film.overview}</p>}
+        {film.overview_in_english && <p className="mt-2 text-sm text-sand">{tr.results.overviewInEnglish}</p>}
+        <p lang={film.overview_in_english ? 'en' : undefined} className="mt-2 leading-relaxed">
+          {film.overview || tr.results.noOverview}
+        </p>
         <a
           href={film.url}
           target="_blank"

@@ -17,7 +17,8 @@ WEBSITE_URL = "https://www.themoviedb.org"
 REQUEST_TIMEOUT_SECONDS = 10
 
 DEFAULT_LANGUAGE = "tr-TR"
-# For titles that TMDb has only in another alphabet, e.g. Japanese.
+# For overviews that TMDb lacks in the default language, and for titles that it
+# has only in another alphabet, e.g. Japanese.
 FALLBACK_LANGUAGE = "en-US"
 
 # A suggested year may be off by one (e.g. festival vs. cinema release).
@@ -163,6 +164,7 @@ class TitleDetails(NamedTuple):
 class _Result(BaseModel):
     id: int
     overview: str = ""
+    overview_in_english: bool = False  # set by us, not by TMDb
     poster_path: str | None = None
     vote_average: float = 0
     genre_ids: list[int] = []
@@ -256,6 +258,7 @@ def _candidate(result: _MovieResult | _TvResult, from_llm: bool) -> FilmCandidat
         original_language=result.original_language,
         year=year,
         overview=result.overview,
+        overview_in_english=result.overview_in_english,
         image_url=poster,
         url=f"{WEBSITE_URL}/{kind}/{result.id}",
         rating=result.vote_average,
@@ -386,26 +389,32 @@ class TMDbClient:
     async def _results(
         self, path: str, params: dict[str, str], kind: TitleKind
     ) -> list[_MovieResult] | list[_TvResult]:
-        """Titles that are not in the Latin alphabet are replaced by English ones.
+        """Read titles; missing translations are filled in from English.
 
-        TMDb sends the original title when it has no translation.
+        Without a translation, TMDb sends the original title and no overview.
         """
         results = await self._page(path, params, kind)
-        if all(_is_latin(_title(result)) for result in results):
+        if all(_is_latin(_title(r)) and r.overview for r in results):
             return results
         try:
-            english = await self._page(
+            page = await self._page(
                 path, params | {"language": FALLBACK_LANGUAGE}, kind
             )
         except TMDbError:
-            return results  # an unreadable title is better than none
-        titles = {result.id: _title(result) for result in english}
+            return results  # an incomplete title is better than none
+        english = {result.id: result for result in page}
         for result in results:
-            if not _is_latin(_title(result)) and result.id in titles:
+            translation = english.get(result.id)
+            if translation is None:
+                continue
+            if not _is_latin(_title(result)):
                 if isinstance(result, _MovieResult):
-                    result.title = titles[result.id]
+                    result.title = _title(translation)
                 else:
-                    result.name = titles[result.id]
+                    result.name = _title(translation)
+            if not result.overview and translation.overview:
+                result.overview = translation.overview
+                result.overview_in_english = True
         return results
 
     async def _page(
