@@ -2,7 +2,7 @@ import asyncio
 import logging
 from collections.abc import Mapping, Sequence
 
-from app.llm.base import LLMBlockedError, LLMError, LLMProvider
+from app.llm.base import LLMError, LLMProvider
 from app.providers.base import ContentProvider
 from app.schemas.analysis import EmotionAnalysis
 from app.schemas.answers import UserAnswers
@@ -22,7 +22,6 @@ logger = logging.getLogger(__name__)
 
 
 async def run_recommendation(
-    text: str,
     analysis: EmotionAnalysis,
     answers: UserAnswers,
     llm: LLMProvider,
@@ -35,21 +34,15 @@ async def run_recommendation(
     if analysis.risk_flag:
         return SupportResponse()
 
-    try:
-        results = await asyncio.gather(
-            *(_recommend(text, analysis, answers, llm, p) for p in providers.values())
-        )
-    except LLMBlockedError:
-        # Same careful choice as in the analysis step.
-        return SupportResponse()
-
+    results = await asyncio.gather(
+        *(_recommend(analysis, answers, llm, p) for p in providers.values())
+    )
     return RecommendationsResponse(
         recommendations=dict(zip(providers, results, strict=True))
     )
 
 
 async def _recommend(
-    text: str,
     analysis: EmotionAnalysis,
     answers: UserAnswers,
     llm: LLMProvider,
@@ -63,11 +56,10 @@ async def _recommend(
         return _first(candidates)
 
     try:
-        selection = await llm.select(text, analysis, answers, candidates)
-    except LLMBlockedError:
-        raise
+        selection = await llm.select(analysis, answers, candidates)
     except LLMError as error:
-        # LLMError messages never contain the user's text, so this is safe to log.
+        # Also when the provider blocks the answer: the user's text is not in this
+        # request, so a block says nothing about the user.
         logger.warning("Selection failed, using the first candidates: %s", error)
         return _first(candidates)
 

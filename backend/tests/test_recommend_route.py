@@ -14,7 +14,6 @@ from app.schemas.recommendation import Category, Selection
 from tests.fakes import ANALYSIS_DATA, FakeContentProvider, FakeLLM, make_film
 
 BODY: dict[str, Any] = {
-    "text": "bugün hiçbir şey yolunda gitmedi",
     "analysis": ANALYSIS_DATA,
     "answers": {"direction": "stay", "time": "evening"},
 }
@@ -57,11 +56,10 @@ def test_risk_flag_returns_only_support() -> None:
 @pytest.mark.parametrize(
     "change",
     [
-        {"text": "  "},
         {"analysis": {}},
         {"answers": {"direction": "stay", "time": "forever"}},
     ],
-    ids=["empty_text", "bad_analysis", "bad_answers"],
+    ids=["bad_analysis", "bad_answers"],
 )
 def test_invalid_body_is_rejected(change: dict[str, Any]) -> None:
     assert make_client().post("/recommend", json=BODY | change).status_code == 422

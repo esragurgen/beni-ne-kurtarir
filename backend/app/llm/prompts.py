@@ -69,8 +69,7 @@ SELECTION_SYSTEM_PROMPT = """\
 You help a person choose something to watch, listen to or read, based on how they \
 feel. You get JSON with these fields:
 
-- text: what the person wrote about how they feel.
-- feelings: an analysis of that text.
+- feelings: an analysis of how the person feels and what they need.
 - direction: stay if they want to stay in this feeling for now and have it \
 understood; leave if they want to get out of it.
 - time: how much time they have: short (under an hour), medium (1-2 hours) or \
@@ -90,14 +89,12 @@ different. Never choose a number outside the list.
 
 
 def selection_content(
-    text: str,
     analysis: EmotionAnalysis,
     answers: UserAnswers,
     candidates: Sequence[Candidate],
 ) -> str:
     """Build the JSON message that goes with SELECTION_SYSTEM_PROMPT."""
     data = {
-        "text": text,
         # Only fixed-list values: the analysis comes back from the client, so its
         # free text (summary) is left out.
         "feelings": analysis.model_dump(

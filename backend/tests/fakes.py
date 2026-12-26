@@ -71,12 +71,10 @@ class FakeLLM:
 
     async def select(
         self,
-        text: str,
         analysis: EmotionAnalysis,
         answers: UserAnswers,
         candidates: Sequence[Candidate],
     ) -> Selection:
-        self.received.append(text)
         self.offered.append(candidates)
         if isinstance(self.selection, Exception):
             raise self.selection
