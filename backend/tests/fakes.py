@@ -7,7 +7,7 @@ from app.llm.base import LLMError
 from app.schemas.analysis import EmotionAnalysis, TitleKind
 from app.schemas.answers import FilmType, UserAnswers
 from app.schemas.candidate import AnyCandidate, Candidate, FilmCandidate
-from app.schemas.recommendation import Selection
+from app.schemas.recommendation import Selection, Translations
 
 # A valid analysis as the LLM would send it (JSON-like data).
 ANALYSIS_DATA: dict[str, Any] = {
@@ -60,9 +60,12 @@ class FakeLLM:
         self,
         result: EmotionAnalysis | Exception | None = None,
         selection: Selection | Exception | None = None,
+        translations: Translations | Exception | None = None,
     ) -> None:
         self.result = result or make_analysis()
         self.selection = selection or LLMError("no selection in this test")
+        self.translations = translations or LLMError("no translation in this test")
+        self.to_translate: list[Sequence[str]] = []  # texts given to translate
         self.received: list[str] = []
         self.offered: list[Sequence[Candidate]] = []  # candidates given to select
 
@@ -82,6 +85,12 @@ class FakeLLM:
         if isinstance(self.selection, Exception):
             raise self.selection
         return self.selection
+
+    async def translate(self, texts: Sequence[str]) -> Translations:
+        self.to_translate.append(texts)
+        if isinstance(self.translations, Exception):
+            raise self.translations
+        return self.translations
 
 
 class FakeContentProvider:

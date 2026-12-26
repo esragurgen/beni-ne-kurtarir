@@ -3,6 +3,7 @@ import logging
 from collections.abc import Collection, Mapping, Sequence
 
 from app.llm.base import LLMError, LLMProvider
+from app.pipeline.translation import translate_overviews
 from app.providers.base import ContentProvider
 from app.schemas.analysis import EmotionAnalysis
 from app.schemas.answers import UserAnswers
@@ -56,7 +57,18 @@ async def _recommend(
     provider: ContentProvider,
     seen: Collection[str],
 ) -> list[AnyCandidate]:
-    """Recommend content in one category; empty if there are no candidates."""
+    chosen = await _choose(analysis, answers, llm, provider, seen)
+    return await translate_overviews(chosen, llm)
+
+
+async def _choose(
+    analysis: EmotionAnalysis,
+    answers: UserAnswers,
+    llm: LLMProvider,
+    provider: ContentProvider,
+    seen: Collection[str],
+) -> list[AnyCandidate]:
+    """Choose content in one category; empty if there are no candidates."""
     candidates = await provider.search_candidates(analysis, answers, seen)
     if not candidates:
         return []

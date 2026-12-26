@@ -4,7 +4,7 @@ from typing import Protocol
 from app.schemas.analysis import EmotionAnalysis
 from app.schemas.answers import UserAnswers
 from app.schemas.candidate import Candidate
-from app.schemas.recommendation import Selection
+from app.schemas.recommendation import Selection, Translations
 
 
 class LLMError(Exception):
@@ -31,6 +31,13 @@ class LLMProvider(Protocol):
 
         Candidates are numbered from 1. The numbers in the result are not
         checked against the list; the caller must do it.
+        """
+        ...
+
+    async def translate(self, texts: Sequence[str]) -> Translations:
+        """Translate the texts to Turkish.
+
+        Texts are numbered from 1. As in select, the numbers are not checked.
         """
         ...
 

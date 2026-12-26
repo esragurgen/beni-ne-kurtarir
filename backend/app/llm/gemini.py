@@ -10,12 +10,14 @@ from app.llm.base import LLMBlockedError, LLMError
 from app.llm.prompts import (
     ANALYSIS_SYSTEM_PROMPT,
     SELECTION_SYSTEM_PROMPT,
+    TRANSLATION_SYSTEM_PROMPT,
     selection_content,
+    translation_content,
 )
 from app.schemas.analysis import EmotionAnalysis
 from app.schemas.answers import UserAnswers
 from app.schemas.candidate import Candidate
-from app.schemas.recommendation import Selection
+from app.schemas.recommendation import Selection, Translations
 
 # One normal attempt plus one retry when the answer does not match the schema.
 MAX_ATTEMPTS = 2
@@ -53,6 +55,10 @@ class GeminiProvider:
     ) -> Selection:
         content = selection_content(analysis, answers, candidates)
         return await self._generate(SELECTION_SYSTEM_PROMPT, content, Selection)
+
+    async def translate(self, texts: Sequence[str]) -> Translations:
+        content = translation_content(texts)
+        return await self._generate(TRANSLATION_SYSTEM_PROMPT, content, Translations)
 
     async def _generate[T: BaseModel](
         self, system_prompt: str, content: str, schema: type[T]

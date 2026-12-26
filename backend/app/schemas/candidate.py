@@ -37,6 +37,7 @@ class FilmCandidate(Candidate):
     original_language: str  # ISO 639-1 code, e.g. "tr"
     overview: str
     overview_in_english: bool = False  # True if there is no translation
+    overview_translated: bool = False  # True if the LLM translated it
     rating: float  # TMDb average vote, 0-10
     genre_ids: list[int]  # TMDb genre ids (movie and TV ids differ)
     from_llm: bool  # True if the LLM suggested it, False if found by genre

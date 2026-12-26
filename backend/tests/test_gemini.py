@@ -9,7 +9,7 @@ from google.genai import errors, types
 from app.llm import gemini
 from app.llm.base import LLMBlockedError, LLMError
 from app.llm.gemini import GeminiProvider
-from app.llm.prompts import SELECTION_SYSTEM_PROMPT
+from app.llm.prompts import SELECTION_SYSTEM_PROMPT, TRANSLATION_SYSTEM_PROMPT
 from app.schemas.analysis import Emotion
 from app.schemas.answers import Direction, TimeBudget, UserAnswers
 from app.schemas.recommendation import Selection
@@ -202,3 +202,16 @@ async def test_selection_with_no_picks_is_retried_once() -> None:
     await select(provider)
 
     assert generate.await_count == 2
+
+
+async def test_translations_are_returned() -> None:
+    body = {"translations": [{"number": 1, "text": "Bir antrenör."}]}
+    provider, generate = make_provider(answer(json.dumps(body)))
+
+    result = await provider.translate(["A coach."])
+
+    assert result.translations[0].text == "Bir antrenör."
+    assert generate.await_args is not None
+    kwargs = generate.await_args.kwargs
+    assert json.loads(kwargs["contents"]) == [{"number": 1, "text": "A coach."}]
+    assert kwargs["config"].system_instruction == TRANSLATION_SYSTEM_PROMPT
