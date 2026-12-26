@@ -3,6 +3,7 @@ from typing import Annotated, ClassVar, Literal
 from pydantic import BaseModel, Field
 
 from app.schemas.analysis import MusicMood, TitleKind
+from app.schemas.answers import FilmType
 
 
 class Candidate(BaseModel):
@@ -24,13 +25,16 @@ class FilmCandidate(Candidate):
     PROMPT_FIELDS: ClassVar[set[str]] = Candidate.PROMPT_FIELDS | {
         "original_title",
         "kind",
+        "type",
         "overview",
     }
 
     category: Literal["film"] = "film"
     tmdb_id: int
     kind: TitleKind
+    type: FilmType
     original_title: str
+    original_language: str  # ISO 639-1 code, e.g. "tr"
     overview: str
     rating: float  # TMDb average vote, 0-10
     genre_ids: list[int]  # TMDb genre ids (movie and TV ids differ)
@@ -44,6 +48,7 @@ class MusicCandidate(Candidate):
     deezer_id: int  # for Deezer's player widget
     artist: str
     mood: MusicMood
+    rank: int  # how much it is played on Deezer; higher is more
 
 
 # Every candidate type; add new categories here.

@@ -11,7 +11,7 @@ import { WritePage } from './pages/WritePage'
 const NOTHING_SEEN: Seen = { film: [], music: [] }
 
 /**
- * The whole flow: write, answer two questions, see the recommendations.
+ * The whole flow: write, answer a few questions, see the recommendations.
  *
  * The screen follows from the backend's answers. Nothing is stored: a page reload clears everything.
  */

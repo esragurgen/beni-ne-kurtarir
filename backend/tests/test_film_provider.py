@@ -457,3 +457,84 @@ async def test_seen_movie_does_not_hide_a_show_with_the_same_id() -> None:
     )
 
     assert "Ted Lasso" in [c.title for c in found]
+
+
+# --- the user's filters ---
+
+
+def choosing(**filters: Any) -> UserAnswers:
+    return UserAnswers.model_validate(ANSWERS.model_dump() | filters)
+
+
+async def test_filters_also_apply_to_suggestions() -> None:
+    # All three suggestions are foreign movies or series.
+    candidates = await make_provider(FakeTMDb()).search_candidates(
+        make_analysis(), choosing(film_types=["series"])
+    )
+    turkish = await make_provider(FakeTMDb()).search_candidates(
+        make_analysis(), choosing(film_types=["series"], film_origins=["turkish"])
+    )
+
+    assert [c.title for c in candidates] == ["Ted Lasso", "Show B"]
+    assert turkish == []
+
+
+async def test_movies_and_series_leave_out_the_other_types(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    japanese, korean = {"original_language": "ja"}, {"original_language": "ko"}
+    shows = [
+        show(1, "Anime", 2010, [16, 35]) | japanese,
+        show(2, "K-drama", 2010, [18]) | korean,
+        show(3, "Documentary", 2010, [99]),
+        show(4, "Cartoon", 2010, [16, 35]),
+        show(5, "Korean comedy", 2010, [35]) | korean,
+    ]
+    monkeypatch.setattr(f"{__name__}.DISCOVER_SHOWS", shows)
+
+    async def titles(type: str) -> list[str]:
+        found = await make_provider(FakeTMDb()).search_candidates(
+            make_analysis(), choosing(film_types=[type])
+        )
+        return [c.title for c in found if c.kind == "tv" and not c.from_llm]
+
+    assert await titles("series") == ["Cartoon", "Korean comedy"]
+    assert await titles("anime") == ["Anime"]
+    assert await titles("kdrama") == ["K-drama"]
+    assert await titles("documentary") == ["Documentary"]
+
+
+async def test_turkish_search_asks_for_the_language_and_fewer_votes() -> None:
+    tmdb = FakeTMDb()
+
+    await make_provider(tmdb).search_candidates(
+        make_analysis(), choosing(film_types=["movie"], film_origins=["turkish"])
+    )
+
+    assert set(tmdb.params("/discover/movie", "with_original_language")) == {"tr"}
+    assert set(tmdb.params("/discover/movie", "vote_count.gte")) == {"20"}
+    assert "/discover/tv" not in tmdb.paths
+
+
+async def test_filtered_search_ends_without_the_mood_genres() -> None:
+    tmdb = FakeTMDb()
+
+    await make_provider(tmdb).search_candidates(
+        make_analysis(), choosing(film_types=["anime", "movie"], anime_kinds=["tv"])
+    )
+
+    # The user's choice stays: animation (16) is in every anime search.
+    assert tmdb.params("/discover/tv", "with_genres") == ["16,35,18", "16,35", "16"]
+    assert tmdb.params("/discover/movie", "with_genres") == ["35,18", "35", None]
+
+
+async def test_search_widens_when_the_user_has_seen_most_titles(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    many = [movie(100 + i, f"Movie {i}", 2000) for i in range(MIN_GENRE_RESULTS)]
+    monkeypatch.setattr(f"{__name__}.DISCOVER_MOVIES", many)
+    tmdb = FakeTMDb()
+
+    await make_provider(tmdb).search_candidates(make_analysis(), ANSWERS, ["movie-100"])
+
+    assert tmdb.params("/discover/movie", "with_genres") == ["35,18", "35"]

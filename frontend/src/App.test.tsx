@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import App from './App'
@@ -7,13 +7,15 @@ import { tr } from './locales/tr'
 
 const ANALYSIS = { summary: 'Yorucu bir gün olmuş.', need: 'comfort', risk_flag: false }
 const FILM = {
-  category: 'film', key: 'movie-1', tmdb_id: 1, kind: 'movie', title: 'Komşum Totoro', year: 1988,
+  category: 'film', key: 'movie-1', tmdb_id: 1, type: 'movie', title: 'Komşum Totoro', year: 1988,
   overview: 'İki kardeş ve orman.', image_url: null, url: 'https://www.themoviedb.org/movie/1',
 }
 const SONG = {
   category: 'music', key: '7', deezer_id: 7, title: 'Gülümse', artist: 'Sezen Aksu', year: null,
   image_url: null, url: 'https://www.deezer.com/track/7',
 }
+
+const NO_FILTERS = { film_types: [], film_origins: [], anime_kinds: [], music_origins: [] }
 
 const ok = (body: unknown) => new Response(JSON.stringify(body))
 
@@ -59,7 +61,7 @@ test('goes from text to recommendations and sends the text only once', async () 
   const bodies = fetch.mock.calls.map(([, init]) => JSON.parse(String(init?.body)))
   expect(bodies).toEqual([
     { text: 'yorgunum' },
-    { analysis: ANALYSIS, answers: { direction: 'stay', time: 'evening' }, seen: { film: [], music: [] } },
+    { analysis: ANALYSIS, answers: { direction: 'stay', time: 'evening', ...NO_FILTERS }, seen: { film: [], music: [] } },
   ])
 })
 
@@ -163,4 +165,34 @@ test('credits TMDB with its logo and notice', async () => {
 
   expect(await screen.findByRole('img', { name: /TMDB/ })).toBeInTheDocument()
   expect(screen.getByText(tr.credits.tmdb)).toBeInTheDocument()
+})
+
+test('asks follow-up questions only for the chosen types and sends the filters', async () => {
+  const { fetch, user } = start(analyzed(), recommended())
+  const { filmTypeOptions, filmOrigins, animeKinds, animeKindOptions, musicOrigins, origins } = tr.questions
+  await write(user)
+  await screen.findByText(tr.questions.filmTypes)
+  expect(screen.queryByText(filmOrigins)).not.toBeInTheDocument()
+
+  await user.click(screen.getByLabelText(filmTypeOptions.kdrama))
+  expect(screen.queryByText(filmOrigins)).not.toBeInTheDocument()
+
+  await user.click(screen.getByLabelText(filmTypeOptions.anime))
+  await user.click(screen.getByLabelText(animeKindOptions.tv))
+  await user.click(screen.getByLabelText(filmTypeOptions.series))
+  await user.click(within(screen.getByRole('group', { name: filmOrigins })).getByLabelText(origins.turkish))
+  await user.click(within(screen.getByRole('group', { name: musicOrigins })).getByLabelText(origins.foreign))
+  await user.click(screen.getByLabelText(filmTypeOptions.anime)) // changed their mind
+  expect(screen.queryByText(animeKinds)).not.toBeInTheDocument()
+  await answer(user)
+
+  await screen.findByText('Komşum Totoro')
+  expect(JSON.parse(String(fetch.mock.lastCall?.[1]?.body)).answers).toEqual({
+    direction: 'stay',
+    time: 'evening',
+    film_types: ['kdrama', 'series'],
+    film_origins: ['turkish'],
+    anime_kinds: [],
+    music_origins: ['foreign'],
+  })
 })

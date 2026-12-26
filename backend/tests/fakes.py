@@ -5,7 +5,7 @@ from typing import Any
 
 from app.llm.base import LLMError
 from app.schemas.analysis import EmotionAnalysis, TitleKind
-from app.schemas.answers import UserAnswers
+from app.schemas.answers import FilmType, UserAnswers
 from app.schemas.candidate import AnyCandidate, Candidate, FilmCandidate
 from app.schemas.recommendation import Selection
 
@@ -39,8 +39,10 @@ def make_film(number: int) -> FilmCandidate:
         key=f"movie-{number}",
         tmdb_id=number,
         kind=TitleKind.MOVIE,
+        type=FilmType.MOVIE,
         title=f"Film {number}",
         original_title=f"Original {number}",
+        original_language="en",
         year=2000 + number,
         overview=f"Overview {number}",
         image_url=None,

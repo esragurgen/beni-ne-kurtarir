@@ -13,9 +13,18 @@ export type AnalyzeResponse =
 export type Direction = 'stay' | 'leave'
 export type TimeBudget = 'short' | 'medium' | 'evening'
 
+export type FilmType = 'movie' | 'series' | 'documentary' | 'anime' | 'kdrama'
+export type Origin = 'turkish' | 'foreign'
+export type TitleKind = 'movie' | 'tv'
+
 export interface Answers {
   direction: Direction
   time: TimeBudget
+  // Filters: an empty list means "no preference".
+  film_types: FilmType[]
+  film_origins: Origin[]
+  anime_kinds: TitleKind[]
+  music_origins: Origin[]
 }
 
 interface Item {
@@ -30,7 +39,7 @@ interface Item {
 export interface FilmItem extends Item {
   category: 'film'
   tmdb_id: number
-  kind: 'movie' | 'tv'
+  type: FilmType
   overview: string
 }
 

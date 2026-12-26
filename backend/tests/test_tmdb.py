@@ -364,3 +364,26 @@ async def test_unknown_keyword_raises_tmdb_error() -> None:
         await client.keyword(999)
 
     assert "404" in str(exc_info.value)
+
+
+async def test_title_in_another_alphabet_is_replaced_by_the_english_one() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        english = request.url.params["language"] == "en-US"
+        doraemon = SHOW | {"id": 1, "name": "Doraemon" if english else "ドラえもん"}
+        other = SHOW | {"name": "English name" if english else "Türkçe Şey 2: İğne"}
+        return httpx.Response(200, json={"results": [doraemon, other]})
+
+    found = await make_client(handler).discover([16], TitleKind.TV)
+
+    assert [c.title for c in found] == ["Doraemon", "Türkçe Şey 2: İğne"]
+
+
+async def test_original_title_is_kept_when_the_english_one_fails() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.params["language"] == "en-US":
+            return httpx.Response(500)
+        return httpx.Response(200, json={"results": [SHOW | {"name": "ドラえもん"}]})
+
+    found = await make_client(handler).discover([16], TitleKind.TV)
+
+    assert [c.title for c in found] == ["ドラえもん"]

@@ -5,11 +5,14 @@ from app.rules.film import (
     FALLBACK_GENRE,
     MAX_EPISODE_MINUTES,
     MAX_MOVIE_MINUTES,
+    MAX_SHORT_MOVIE_MINUTES,
+    FilmSearch,
     excluded_genres,
     film_rules,
+    film_searches,
 )
-from app.schemas.analysis import EmotionAnalysis, Energy, FilmGenre, Need
-from app.schemas.answers import Direction, TimeBudget, UserAnswers
+from app.schemas.analysis import EmotionAnalysis, Energy, FilmGenre, Need, TitleKind
+from app.schemas.answers import Direction, FilmType, Origin, TimeBudget, UserAnswers
 from tests.fakes import ANALYSIS_DATA
 
 STAY = UserAnswers(direction=Direction.STAY, time=TimeBudget.EVENING)
@@ -117,9 +120,8 @@ def test_short_time_allows_only_short_episodes() -> None:
 
     rules = film_rules(make(), answers)
 
-    assert rules.movies_allowed is False
+    assert rules.kinds == {TitleKind.TV}
     assert rules.max_episode_minutes == MAX_EPISODE_MINUTES
-    assert rules.max_movie_minutes is None
 
 
 def test_medium_time_limits_movie_length() -> None:
@@ -127,7 +129,7 @@ def test_medium_time_limits_movie_length() -> None:
 
     rules = film_rules(make(), answers)
 
-    assert rules.movies_allowed is True
+    assert TitleKind.MOVIE in rules.kinds
     assert rules.max_movie_minutes == MAX_MOVIE_MINUTES
     assert rules.max_episode_minutes is None
 
@@ -135,6 +137,57 @@ def test_medium_time_limits_movie_length() -> None:
 def test_whole_evening_has_no_limits() -> None:
     rules = film_rules(make(), STAY)
 
-    assert rules.movies_allowed is True
+    assert TitleKind.MOVIE in rules.kinds
     assert rules.max_movie_minutes is None
     assert rules.max_episode_minutes is None
+
+
+# --- filters ---
+
+MOVIE, TV = TitleKind.MOVIE, TitleKind.TV
+
+
+def filtered(time: TimeBudget = TimeBudget.EVENING, **filters: object) -> UserAnswers:
+    return UserAnswers.model_validate(
+        {"direction": Direction.STAY, "time": time} | filters
+    )
+
+
+def test_no_filter_searches_movies_and_tv() -> None:
+    assert film_searches(STAY) == [FilmSearch(MOVIE), FilmSearch(TV)]
+
+
+def test_each_type_and_origin_gets_its_own_search() -> None:
+    answers = filtered(film_types=["series", "movie"], film_origins=["turkish"])
+
+    assert film_searches(answers) == [
+        FilmSearch(MOVIE, FilmType.MOVIE, Origin.TURKISH),
+        FilmSearch(TV, FilmType.SERIES, Origin.TURKISH),
+    ]
+
+
+def test_origin_does_not_apply_to_anime_and_kdrama() -> None:
+    answers = filtered(
+        film_types=["anime", "kdrama"], film_origins=["turkish"], anime_kinds=["tv"]
+    )
+
+    assert film_searches(answers) == [
+        FilmSearch(TV, FilmType.ANIME),
+        FilmSearch(TV, FilmType.KDRAMA),
+    ]
+
+
+def test_anime_without_a_kind_means_both() -> None:
+    assert [s.kind for s in film_searches(filtered(film_types=["anime"]))] == [
+        MOVIE,
+        TV,
+    ]
+
+
+def test_short_time_keeps_movies_only_when_nothing_else_was_chosen() -> None:
+    only = filtered(TimeBudget.SHORT, film_types=["movie"])
+    both = filtered(TimeBudget.SHORT, film_types=["movie", "series"])
+
+    assert film_rules(make(), only).kinds == {MOVIE}
+    assert film_rules(make(), only).max_movie_minutes == MAX_SHORT_MOVIE_MINUTES
+    assert film_rules(make(), both).kinds == {TV}

@@ -4,12 +4,16 @@ from collections.abc import Awaitable, Collection, Iterable
 from itertools import chain, zip_longest
 
 from app.providers.tmdb import (
+    DEFAULT_QUALITY,
     FILM_GENRE_IDS,
     THEME_KEYWORD_IDS,
+    TYPE_GENRE_IDS,
+    TYPE_LANGUAGES,
+    Quality,
     TMDbClient,
     TMDbError,
 )
-from app.rules.film import FilmRules, film_rules
+from app.rules.film import FilmRules, FilmSearch, film_rules
 from app.rules.sensitive import SensitiveTheme
 from app.schemas.analysis import (
     EmotionAnalysis,
@@ -17,15 +21,22 @@ from app.schemas.analysis import (
     TitleKind,
     TitleSuggestion,
 )
-from app.schemas.answers import UserAnswers
+from app.schemas.answers import FilmType, Origin, UserAnswers
 from app.schemas.candidate import FilmCandidate
 
 logger = logging.getLogger(__name__)
 
 MAX_CANDIDATES = 10
 
-# When fewer titles have all the genres, also search the most important genre alone.
+# When a search finds fewer new titles, it is repeated with fewer genres.
 MIN_GENRE_RESULTS = 5
+
+TURKISH = "tr"  # TMDb language code
+
+# Few people vote for these on TMDb, so the default would leave almost nothing.
+TURKISH_QUALITY = Quality(min_votes=20, min_rating=6.5)
+TURKISH_DOCUMENTARY_QUALITY = Quality(min_votes=5, min_rating=6)
+SPECIAL_TYPE_QUALITY = Quality(min_votes=200, min_rating=7)
 
 
 class FilmProvider:
@@ -52,26 +63,27 @@ class FilmProvider:
         suggestions = [
             _skip_errors(self._verify(t, rules))
             for t in analysis.film.titles
-            if rules.movies_allowed or t.kind is TitleKind.TV
+            if t.kind in rules.kinds
         ]
-        found, movies, shows = await asyncio.gather(
+        found, discovered = await asyncio.gather(
             asyncio.gather(*suggestions),
-            self._discover(rules, TitleKind.MOVIE),
-            self._discover(rules, TitleKind.TV),
+            asyncio.gather(*(self._discover(s, rules, seen) for s in rules.searches)),
         )
 
         verified = [candidate for candidate in found if candidate is not None]
-        # Alternate movies and shows so one kind does not fill the whole list.
-        by_genre = [c for c in chain(*zip_longest(movies or [], shows or [])) if c]
-        # TMDb already leaves out excluded genres when discovering, but the
-        # LLM's suggestions are only checked here.
+        # Searches take turns so one of the user's choices does not fill the list.
+        by_genre = [c for c in chain(*zip_longest(*discovered)) if c]
+        # Discovered titles already follow the rules, but the LLM's suggestions
+        # are only checked here.
         banned = {
             kind: set(_tmdb_ids(rules.excluded_genres, kind)) for kind in TitleKind
         }
         allowed = [
             c
             for c in verified + by_genre
-            if c.key not in seen and not banned[c.kind] & set(c.genre_ids)
+            if c.key not in seen
+            and not banned[c.kind] & set(c.genre_ids)
+            and any(_fits(c, search) for search in rules.searches)
         ]
         return _unique(allowed)[:MAX_CANDIDATES]
 
@@ -98,37 +110,80 @@ class FilmProvider:
         return candidate
 
     async def _discover(
-        self, rules: FilmRules, kind: TitleKind
-    ) -> list[FilmCandidate] | None:
-        """Find titles of one kind by genre; None if the rules or TMDb allow none."""
-        if kind is TitleKind.MOVIE and not rules.movies_allowed:
-            return None
-        genre_ids = _tmdb_ids(rules.genres, kind)
-        if not genre_ids:  # e.g. only movie genres such as romance
-            return None
-        return await _skip_errors(self._by_genre(genre_ids, kind, rules))
-
-    async def _by_genre(
-        self, genre_ids: list[int], kind: TitleKind, rules: FilmRules
+        self, search: FilmSearch, rules: FilmRules, seen: Collection[str]
     ) -> list[FilmCandidate]:
-        """Titles with all the genres; topped up with the first genre if too few."""
-        # Sorted, so the same rules always make the same URL.
-        without_genres = sorted(_tmdb_ids(rules.excluded_genres, kind))
-        without_keywords = sorted(_keyword_ids(rules.excluded_themes))
+        """Find new titles for one search, with fewer genres if there are too few."""
+        without_genres = set(_tmdb_ids(rules.excluded_genres, search.kind))
+        if search.type in (FilmType.MOVIE, FilmType.SERIES):
+            without_genres.add(TYPE_GENRE_IDS[FilmType.DOCUMENTARY])
 
-        def discover(ids: list[int]) -> Awaitable[list[FilmCandidate]]:
-            return self._tmdb.discover(
-                ids,
-                kind,
-                without_genre_ids=without_genres,
-                without_keyword_ids=without_keywords,
-                max_runtime=_max_runtime(rules, kind),
+        found: list[FilmCandidate] = []
+        for genre_ids in _genre_steps(search, rules):
+            titles = await _skip_errors(
+                self._tmdb.discover(
+                    genre_ids,
+                    search.kind,
+                    # Sorted, so the same rules always make the same URL.
+                    without_genre_ids=sorted(without_genres),
+                    without_keyword_ids=sorted(_keyword_ids(rules.excluded_themes)),
+                    max_runtime=_max_runtime(rules, search.kind),
+                    original_language=_language(search),
+                    quality=_quality(search),
+                )
             )
-
-        found = await discover(genre_ids)
-        if len(found) < MIN_GENRE_RESULTS and len(genre_ids) > 1:
-            found += await discover(genre_ids[:1])
+            if titles is None:
+                break
+            found += [c for c in titles if c.key not in seen and _fits(c, search)]
+            found = _unique(found)
+            if len(found) >= MIN_GENRE_RESULTS:
+                break
         return found
+
+
+def _fits(candidate: FilmCandidate, search: FilmSearch) -> bool:
+    origin = (
+        Origin.TURKISH if candidate.original_language == TURKISH else Origin.FOREIGN
+    )
+    return (
+        candidate.kind is search.kind
+        and search.type in (None, candidate.type)
+        and search.origin in (None, origin)
+    )
+
+
+def _genre_steps(search: FilmSearch, rules: FilmRules) -> list[list[int]]:
+    """Genre ids to try in turn: all of them, the first one, then none.
+
+    "None" is only for a filtered search: there the user's choice still says
+    what to look for. The genre that defines the type is in every step.
+    """
+    genre_ids = _tmdb_ids(rules.genres, search.kind)
+    if search.type is None and search.origin is None:
+        steps = [genre_ids, genre_ids[:1]] if genre_ids else []
+    else:
+        type_ids = [i for t, i in TYPE_GENRE_IDS.items() if t is search.type]
+        documentary = TYPE_GENRE_IDS[FilmType.DOCUMENTARY]
+        genre_ids = [i for i in genre_ids if i not in (documentary, *type_ids)]
+        steps = [type_ids + genre_ids, type_ids + genre_ids[:1], type_ids]
+    return [step for i, step in enumerate(steps) if step not in steps[:i]]
+
+
+def _language(search: FilmSearch) -> str | None:
+    """The original language to ask TMDb for.
+
+    TMDb cannot leave a language out, so foreign titles are only checked by _fits.
+    """
+    if search.origin is Origin.TURKISH:
+        return TURKISH
+    return TYPE_LANGUAGES.get(search.type) if search.type else None
+
+
+def _quality(search: FilmSearch) -> Quality:
+    if search.origin is Origin.TURKISH:
+        if search.type is FilmType.DOCUMENTARY:
+            return TURKISH_DOCUMENTARY_QUALITY
+        return TURKISH_QUALITY
+    return SPECIAL_TYPE_QUALITY if search.type in TYPE_GENRE_IDS else DEFAULT_QUALITY
 
 
 def _max_runtime(rules: FilmRules, kind: TitleKind) -> int | None:

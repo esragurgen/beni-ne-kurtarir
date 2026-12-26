@@ -1,16 +1,26 @@
-interface Props<T extends string> {
+interface GroupProps<T extends string> {
   legend: string
+  hint?: string
   name: string
   options: Record<T, string>
-  value: T | null
-  onChange: (value: T) => void
 }
 
-/** A question with one answer, built on radio buttons. */
-export function ChoiceGroup<T extends string>({ legend, name, options, value, onChange }: Props<T>) {
+interface PillsProps<T extends string> extends GroupProps<T> {
+  type: 'radio' | 'checkbox'
+  isChecked: (option: T) => boolean
+  onToggle: (option: T) => void
+}
+
+function Pills<T extends string>({ legend, hint, name, options, type, isChecked, onToggle }: PillsProps<T>) {
+  const hintId = `${name}-hint`
   return (
-    <fieldset>
+    <fieldset aria-describedby={hint && hintId}>
       <legend className="mb-3 text-lg font-semibold">{legend}</legend>
+      {hint && (
+        <p id={hintId} className="-mt-2 mb-3 text-sand">
+          {hint}
+        </p>
+      )}
       <div className="flex flex-wrap gap-3">
         {(Object.keys(options) as T[]).map((option) => (
           <label
@@ -18,11 +28,11 @@ export function ChoiceGroup<T extends string>({ legend, name, options, value, on
             className="flex min-h-12 cursor-pointer items-center rounded-full border border-haze px-5 transition-colors hover:border-sand has-checked:border-amber has-checked:bg-amber has-checked:font-bold has-checked:text-night has-focus-visible:outline-2 has-focus-visible:outline-offset-3 has-focus-visible:outline-amber"
           >
             <input
-              type="radio"
+              type={type}
               name={name}
               value={option}
-              checked={value === option}
-              onChange={() => onChange(option)}
+              checked={isChecked(option)}
+              onChange={() => onToggle(option)}
               className="sr-only"
             />
             {options[option]}
@@ -31,4 +41,24 @@ export function ChoiceGroup<T extends string>({ legend, name, options, value, on
       </div>
     </fieldset>
   )
+}
+
+/** A question with one answer. */
+export function ChoiceGroup<T extends string>({
+  value,
+  onChange,
+  ...group
+}: GroupProps<T> & { value: T | null; onChange: (value: T) => void }) {
+  return <Pills {...group} type="radio" isChecked={(option) => option === value} onToggle={onChange} />
+}
+
+/** A question with any number of answers, also none. */
+export function MultiChoiceGroup<T extends string>({
+  values,
+  onChange,
+  ...group
+}: GroupProps<T> & { values: T[]; onChange: (values: T[]) => void }) {
+  const toggle = (option: T) =>
+    onChange(values.includes(option) ? values.filter((value) => value !== option) : [...values, option])
+  return <Pills {...group} type="checkbox" isChecked={(option) => values.includes(option)} onToggle={toggle} />
 }
