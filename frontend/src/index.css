@@ -1,0 +1,38 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/nunito';
+
+@theme {
+  --font-sans: 'Nunito Variable', system-ui, sans-serif;
+  --color-night: #1e161b;
+  --color-dusk: #2b2027;
+  --color-haze: #46363f;
+  --color-cream: #f7ebdf;
+  --color-sand: #c9b5ab;
+  --color-amber: #f2b45c;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  background-color: var(--color-night);
+  color: var(--color-cream);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-amber);
+  outline-offset: 3px;
+}
+
+/* Headings get focus when the screen changes, only to help screen readers. */
+h1:focus {
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

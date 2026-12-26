@@ -1,0 +1,124 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { expect, test, vi } from 'vitest'
+import App from './App'
+import { tr } from './locales/tr'
+
+const ANALYSIS = { summary: 'Yorucu bir gün olmuş.', need: 'comfort', risk_flag: false }
+const FILM = {
+  category: 'film', tmdb_id: 1, kind: 'movie', title: 'Komşum Totoro', year: 1988,
+  overview: 'İki kardeş ve orman.', image_url: null, url: 'https://www.themoviedb.org/movie/1',
+}
+const SONG = {
+  category: 'music', deezer_id: 7, title: 'Gülümse', artist: 'Sezen Aksu', year: null,
+  image_url: null, url: 'https://www.deezer.com/track/7',
+}
+
+const ok = (body: unknown) => new Response(JSON.stringify(body))
+
+/** Show the app with a backend that gives these answers in order. */
+function start(...answers: Response[]) {
+  const fetch = vi.fn<typeof globalThis.fetch>()
+  answers.forEach((answer) => fetch.mockResolvedValueOnce(answer))
+  vi.stubGlobal('fetch', fetch)
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <App />
+    </QueryClientProvider>,
+  )
+  return { fetch, user: userEvent.setup() }
+}
+
+type User = ReturnType<typeof userEvent.setup>
+
+async function write(user: User) {
+  await user.type(screen.getByLabelText(tr.write.label), 'yorgunum')
+  await user.click(screen.getByRole('button', { name: tr.write.submit }))
+}
+
+async function answer(user: User) {
+  await user.click(await screen.findByLabelText(tr.questions.directions.stay))
+  await user.click(screen.getByLabelText(tr.questions.times.evening))
+  await user.click(screen.getByRole('button', { name: tr.questions.submit }))
+}
+
+const analyzed = () => ok({ type: 'analysis', analysis: ANALYSIS })
+const recommended = (film: unknown[] = [FILM], music: unknown[] = [SONG]) =>
+  ok({ type: 'recommendations', recommendations: { film, music } })
+
+test('goes from text to recommendations and sends the text only once', async () => {
+  const { fetch, user } = start(analyzed(), recommended())
+
+  await write(user)
+  expect(await screen.findByRole('heading', { name: ANALYSIS.summary })).toHaveFocus()
+  await answer(user)
+
+  expect(await screen.findByText('Komşum Totoro')).toBeInTheDocument()
+  expect(screen.getByText('Sezen Aksu')).toBeInTheDocument()
+  const bodies = fetch.mock.calls.map(([, init]) => JSON.parse(String(init?.body)))
+  expect(bodies).toEqual([
+    { text: 'yorgunum' },
+    { analysis: ANALYSIS, answers: { direction: 'stay', time: 'evening' } },
+  ])
+})
+
+test('shows phone lines and no questions when the user may be at risk', async () => {
+  const { user } = start(ok({ type: 'support' }))
+
+  await write(user)
+
+  expect(await screen.findByRole('link', { name: /112/ })).toHaveAttribute('href', 'tel:112')
+  expect(screen.getByRole('link', { name: /183/ })).toHaveAttribute('href', 'tel:183')
+  expect(screen.queryByText(tr.questions.time)).not.toBeInTheDocument()
+})
+
+test('keeps the text and allows a retry when the analysis fails', async () => {
+  const { user } = start(new Response('{}', { status: 503 }), analyzed())
+
+  await write(user)
+  expect(await screen.findByText(tr.errors.analyze)).toBeInTheDocument()
+  expect(screen.getByLabelText(tr.write.label)).toHaveValue('yorgunum')
+
+  await user.click(screen.getByRole('button', { name: tr.write.submit }))
+  expect(await screen.findByText(ANALYSIS.summary)).toBeInTheDocument()
+})
+
+test('keeps the answers when the recommendations fail', async () => {
+  const { user } = start(analyzed(), new Response('{}', { status: 500 }))
+
+  await write(user)
+  await answer(user)
+
+  expect(await screen.findByText(tr.errors.recommend)).toBeInTheDocument()
+  expect(screen.getByLabelText(tr.questions.times.evening)).toBeChecked()
+})
+
+test('loads the Deezer player only after a click', async () => {
+  const { user } = start(analyzed(), recommended())
+  await write(user)
+  await answer(user)
+
+  const play = await screen.findByRole('button', { name: `${tr.results.play}: Gülümse` })
+  expect(document.querySelector('iframe')).toBeNull()
+  await user.click(play)
+
+  expect(screen.getByTitle(/Gülümse/)).toHaveAttribute('src', expect.stringMatching(/track\/7$/))
+})
+
+test('says so when a category is empty', async () => {
+  const { user } = start(analyzed(), recommended([]))
+  await write(user)
+  await answer(user)
+
+  expect(await screen.findByText(tr.results.emptyCategory)).toBeInTheDocument()
+})
+
+test('starting over clears the text', async () => {
+  const { user } = start(analyzed())
+  await write(user)
+
+  await user.click(await screen.findByRole('button', { name: tr.startOver }))
+
+  expect(screen.getByLabelText(tr.write.label)).toHaveValue('')
+})
