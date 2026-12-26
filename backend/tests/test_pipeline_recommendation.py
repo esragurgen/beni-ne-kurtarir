@@ -8,7 +8,7 @@ from app.schemas.api import (
     RecommendResponse,
     SupportResponse,
 )
-from app.schemas.recommendation import Category, Pick, Selection
+from app.schemas.recommendation import Category, Selection
 from tests.fakes import FakeContentProvider, FakeLLM, make_analysis, make_film
 
 pytestmark = pytest.mark.anyio
@@ -19,7 +19,7 @@ FILMS = [make_film(1), make_film(2), make_film(3)]
 
 
 def picks(*numbers: int) -> Selection:
-    return Selection(picks=[Pick(number=n, reason=f"reason {n}") for n in numbers])
+    return Selection(picks=list(numbers))
 
 
 async def recommend(
@@ -30,18 +30,18 @@ async def recommend(
     )
 
 
-def film_results(response: RecommendResponse) -> list[tuple[str, str | None]]:
+def film_results(response: RecommendResponse) -> list[str]:
     assert isinstance(response, RecommendationsResponse)
     films = response.recommendations[Category.FILM]
-    return [(r.item.title, r.reason) for r in films]
+    return [film.title for film in films]
 
 
-async def test_picks_are_returned_in_order_with_reasons() -> None:
+async def test_picks_are_returned_in_order() -> None:
     llm = FakeLLM(selection=picks(3, 1))
 
     response = await recommend(llm, FakeContentProvider(FILMS))
 
-    assert film_results(response) == [("Film 3", "reason 3"), ("Film 1", "reason 1")]
+    assert film_results(response) == ["Film 3", "Film 1"]
     assert llm.received == [USER_TEXT]
     assert llm.offered == [FILMS]
 
@@ -52,7 +52,7 @@ async def test_unknown_number_is_dropped(bad: int) -> None:
 
     response = await recommend(llm, FakeContentProvider(FILMS))
 
-    assert film_results(response) == [("Film 2", "reason 2")]
+    assert film_results(response) == ["Film 2"]
 
 
 async def test_repeated_number_is_returned_once() -> None:
@@ -60,20 +60,20 @@ async def test_repeated_number_is_returned_once() -> None:
 
     response = await recommend(llm, FakeContentProvider(FILMS))
 
-    assert film_results(response) == [("Film 2", "reason 2")]
+    assert film_results(response) == ["Film 2"]
 
 
 @pytest.mark.parametrize(
     "selection", [LLMError("Gemini request failed (503)"), picks(99)]
 )
-async def test_failed_selection_returns_first_candidates_without_reasons(
+async def test_failed_selection_returns_first_candidates(
     selection: Selection | Exception, caplog: pytest.LogCaptureFixture
 ) -> None:
     llm = FakeLLM(selection=selection)
 
     response = await recommend(llm, FakeContentProvider(FILMS))
 
-    assert film_results(response) == [("Film 1", None), ("Film 2", None)]
+    assert film_results(response) == ["Film 1", "Film 2"]
     assert caplog.text  # the failure is logged
     assert USER_TEXT not in caplog.text
 
@@ -111,5 +111,5 @@ async def test_provider_can_keep_its_candidates_from_the_llm() -> None:
 
     response = await recommend(llm, FakeContentProvider(FILMS, llm_selects=False))
 
-    assert film_results(response) == [("Film 1", None), ("Film 2", None)]
+    assert film_results(response) == ["Film 1", "Film 2"]
     assert llm.offered == []

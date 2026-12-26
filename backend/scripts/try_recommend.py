@@ -65,13 +65,11 @@ async def try_sample(
     lines.append(f"recommendation: {time.perf_counter() - start:.1f} s")
     if not isinstance(result, RecommendationsResponse):
         return "\n".join([*lines, "SUPPORT"])
-    for category, recommendations in result.recommendations.items():
-        for r in recommendations:
-            lines.append(f"[{category}] {r.item.title} ({r.item.year}) {r.item.url}")
-            if isinstance(r.item, MusicCandidate):
-                lines.append(f"    {r.item.artist}, mood: {r.item.mood}")
-            else:
-                lines.append(f"    {r.reason}")
+    for category, items in result.recommendations.items():
+        for item in items:
+            lines.append(f"[{category}] {item.title} ({item.year}) {item.url}")
+            if isinstance(item, MusicCandidate):
+                lines.append(f"    {item.artist}, mood: {item.mood}")
     return "\n".join(lines)
 
 

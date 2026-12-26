@@ -1,6 +1,6 @@
-from typing import ClassVar, Literal
+from typing import Annotated, ClassVar, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.schemas.analysis import MusicMood, TitleKind
 
@@ -46,4 +46,6 @@ class MusicCandidate(Candidate):
 
 
 # Every candidate type; add new categories here.
-AnyCandidate = FilmCandidate | MusicCandidate
+AnyCandidate = Annotated[
+    FilmCandidate | MusicCandidate, Field(discriminator="category")
+]
