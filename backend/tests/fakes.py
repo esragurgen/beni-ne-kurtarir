@@ -1,8 +1,13 @@
 """Test helpers shared by several test files."""
 
+from collections.abc import Sequence
 from typing import Any
 
-from app.schemas.analysis import EmotionAnalysis
+from app.llm.base import LLMError
+from app.schemas.analysis import EmotionAnalysis, TitleKind
+from app.schemas.answers import UserAnswers
+from app.schemas.candidate import Candidate, FilmCandidate
+from app.schemas.recommendation import Selection
 
 # A valid analysis as the LLM would send it (JSON-like data).
 ANALYSIS_DATA: dict[str, Any] = {
@@ -28,15 +33,64 @@ def make_analysis(risk_flag: bool = False) -> EmotionAnalysis:
     return EmotionAnalysis.model_validate(ANALYSIS_DATA | {"risk_flag": risk_flag})
 
 
-class FakeLLM:
-    """A small LLMProvider for tests: returns the result, or raises it."""
+def make_film(number: int) -> FilmCandidate:
+    return FilmCandidate(
+        tmdb_id=number,
+        kind=TitleKind.MOVIE,
+        title=f"Film {number}",
+        original_title=f"Original {number}",
+        year=2000 + number,
+        overview=f"Overview {number}",
+        image_url=None,
+        url=f"https://www.themoviedb.org/movie/{number}",
+        rating=8,
+        genre_ids=[35],
+        from_llm=True,
+    )
 
-    def __init__(self, result: EmotionAnalysis | Exception) -> None:
-        self.result = result
+
+class FakeLLM:
+    """A small LLMProvider for tests: returns the results, or raises them."""
+
+    def __init__(
+        self,
+        result: EmotionAnalysis | Exception | None = None,
+        selection: Selection | Exception | None = None,
+    ) -> None:
+        self.result = result or make_analysis()
+        self.selection = selection or LLMError("no selection in this test")
         self.received: list[str] = []
+        self.offered: list[Sequence[Candidate]] = []  # candidates given to select
 
     async def analyze(self, text: str) -> EmotionAnalysis:
         self.received.append(text)
         if isinstance(self.result, Exception):
             raise self.result
         return self.result
+
+    async def select(
+        self,
+        text: str,
+        analysis: EmotionAnalysis,
+        answers: UserAnswers,
+        candidates: Sequence[Candidate],
+    ) -> Selection:
+        self.received.append(text)
+        self.offered.append(candidates)
+        if isinstance(self.selection, Exception):
+            raise self.selection
+        return self.selection
+
+
+class FakeContentProvider:
+    """A ContentProvider that always finds the same candidates."""
+
+    def __init__(self, candidates: Sequence[FilmCandidate]) -> None:
+        self.candidates = candidates
+        self.calls = 0
+
+    async def search_candidates(
+        self, analysis: EmotionAnalysis, answers: UserAnswers
+    ) -> Sequence[FilmCandidate]:
+        self.calls += 1
+        return self.candidates

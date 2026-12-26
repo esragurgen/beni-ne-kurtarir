@@ -1,12 +1,21 @@
+import json
+
 import pytest
 
-from app.llm.prompts import ANALYSIS_SYSTEM_PROMPT
+from app.llm.prompts import (
+    ANALYSIS_SYSTEM_PROMPT,
+    SELECTION_SYSTEM_PROMPT,
+    selection_content,
+)
 from app.schemas.analysis import (
     EmotionAnalysis,
     FilmSuggestions,
     Need,
     TitleSuggestion,
 )
+from app.schemas.answers import Direction, TimeBudget, UserAnswers
+from app.schemas.recommendation import Pick, Selection
+from tests.fakes import make_analysis, make_film
 
 ALL_FIELDS = [
     *EmotionAnalysis.model_fields,
@@ -30,3 +39,56 @@ def test_film_titles_avoid_always_excluded_themes() -> None:
 
     for theme in ["suicide", "self-harm", "eating disorders"]:
         assert theme in film_part
+
+
+def selection_data() -> dict[str, object]:
+    answers = UserAnswers(direction=Direction.LEAVE, time=TimeBudget.SHORT)
+    films = [make_film(1), make_film(2)]
+    content = selection_content("yorgunum", make_analysis(), answers, films)
+    data: dict[str, object] = json.loads(content)
+    return data
+
+
+@pytest.mark.parametrize("field", [*Selection.model_fields, *Pick.model_fields])
+def test_selection_prompt_explains_every_answer_field(field: str) -> None:
+    assert f"{field}:" in SELECTION_SYSTEM_PROMPT
+
+
+def test_selection_prompt_explains_every_input_field() -> None:
+    for field in selection_data():
+        assert f"- {field}:" in SELECTION_SYSTEM_PROMPT
+
+
+@pytest.mark.parametrize("value", [*Direction, *TimeBudget])
+def test_selection_prompt_explains_every_answer_value(value: str) -> None:
+    assert value in SELECTION_SYSTEM_PROMPT
+
+
+def test_selection_content_numbers_candidates_and_hides_internal_fields() -> None:
+    data = selection_data()
+
+    assert data["text"] == "yorgunum"
+    assert data["direction"] == "leave"
+    assert data["candidates"] == [
+        {
+            "number": n,
+            "title": f"Film {n}",
+            "original_title": f"Original {n}",
+            "year": 2000 + n,
+            "kind": "movie",
+            "overview": f"Overview {n}",
+        }
+        for n in (1, 2)
+    ]
+
+
+def test_selection_content_has_no_free_text_from_the_analysis() -> None:
+    feelings = selection_data()["feelings"]
+
+    assert feelings == {
+        "primary_emotion": "sadness",
+        "secondary_emotions": ["loneliness", "fatigue"],
+        "intensity": 7,
+        "energy": "low",
+        "need": "comfort",
+    }

@@ -1,13 +1,21 @@
 import asyncio
+from collections.abc import Sequence
 
 import httpx2
 from google import genai
 from google.genai import errors, types
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from app.llm.base import LLMBlockedError, LLMError
-from app.llm.prompts import ANALYSIS_SYSTEM_PROMPT
+from app.llm.prompts import (
+    ANALYSIS_SYSTEM_PROMPT,
+    SELECTION_SYSTEM_PROMPT,
+    selection_content,
+)
 from app.schemas.analysis import EmotionAnalysis
+from app.schemas.answers import UserAnswers
+from app.schemas.candidate import Candidate
+from app.schemas.recommendation import Selection
 
 # One normal attempt plus one retry when the answer does not match the schema.
 MAX_ATTEMPTS = 2
@@ -33,19 +41,35 @@ class GeminiProvider:
     def __init__(self, client: genai.Client, model: str) -> None:
         self._client = client
         self._model = model
-        self._config = types.GenerateContentConfig(
-            system_instruction=ANALYSIS_SYSTEM_PROMPT,
-            response_mime_type="application/json",
-            response_schema=EmotionAnalysis,
-            http_options=types.HttpOptions(retry_options=TEMPORARY_ERROR_RETRY),
-        )
 
     async def analyze(self, text: str) -> EmotionAnalysis:
+        return await self._generate(ANALYSIS_SYSTEM_PROMPT, text, EmotionAnalysis)
+
+    async def select(
+        self,
+        text: str,
+        analysis: EmotionAnalysis,
+        answers: UserAnswers,
+        candidates: Sequence[Candidate],
+    ) -> Selection:
+        content = selection_content(text, analysis, answers, candidates)
+        return await self._generate(SELECTION_SYSTEM_PROMPT, content, Selection)
+
+    async def _generate[T: BaseModel](
+        self, system_prompt: str, content: str, schema: type[T]
+    ) -> T:
+        """Ask Gemini for an answer that matches the schema."""
+        config = types.GenerateContentConfig(
+            system_instruction=system_prompt,
+            response_mime_type="application/json",
+            response_schema=schema,
+            http_options=types.HttpOptions(retry_options=TEMPORARY_ERROR_RETRY),
+        )
         for _ in range(MAX_ATTEMPTS):
             try:
                 async with asyncio.timeout(REQUEST_TIMEOUT_SECONDS):
                     response = await self._client.aio.models.generate_content(
-                        model=self._model, contents=text, config=self._config
+                        model=self._model, contents=content, config=config
                     )
             except TimeoutError as error:
                 raise LLMError("Gemini did not answer in time") from error
@@ -56,17 +80,17 @@ class GeminiProvider:
                 raise LLMError("Could not reach Gemini") from error
 
             if _is_blocked(response):
-                raise LLMBlockedError("Gemini refused to analyze the text")
+                raise LLMBlockedError("Gemini refused to answer")
 
             if response.text is None:
                 continue  # empty answer, try again
 
             try:
-                return EmotionAnalysis.model_validate_json(response.text)
+                return schema.model_validate_json(response.text)
             except ValidationError:
                 continue  # answer does not match the schema, try again
 
-        raise LLMError(f"No valid analysis after {MAX_ATTEMPTS} attempts")
+        raise LLMError(f"No valid answer after {MAX_ATTEMPTS} attempts")
 
 
 def _is_blocked(response: types.GenerateContentResponse) -> bool:

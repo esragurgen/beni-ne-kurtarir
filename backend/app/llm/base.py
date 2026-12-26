@@ -1,10 +1,14 @@
+from collections.abc import Sequence
 from typing import Protocol
 
 from app.schemas.analysis import EmotionAnalysis
+from app.schemas.answers import UserAnswers
+from app.schemas.candidate import Candidate
+from app.schemas.recommendation import Selection
 
 
 class LLMError(Exception):
-    """Raised when the LLM cannot return a valid analysis.
+    """Raised when the LLM cannot return a valid answer.
 
     The message must never contain the user's text.
     """
@@ -15,6 +19,20 @@ class LLMProvider(Protocol):
 
     async def analyze(self, text: str) -> EmotionAnalysis:
         """Analyze the user's text and return a validated result."""
+        ...
+
+    async def select(
+        self,
+        text: str,
+        analysis: EmotionAnalysis,
+        answers: UserAnswers,
+        candidates: Sequence[Candidate],
+    ) -> Selection:
+        """Choose the best candidates for the user and explain each choice.
+
+        Candidates are numbered from 1. The numbers in the result are not
+        checked against the list; the caller must do it.
+        """
         ...
 
 

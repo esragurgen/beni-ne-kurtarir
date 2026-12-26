@@ -9,8 +9,11 @@ from google.genai import errors, types
 from app.llm import gemini
 from app.llm.base import LLMBlockedError, LLMError
 from app.llm.gemini import GeminiProvider
+from app.llm.prompts import SELECTION_SYSTEM_PROMPT
 from app.schemas.analysis import Emotion
-from tests.fakes import ANALYSIS_DATA
+from app.schemas.answers import Direction, TimeBudget, UserAnswers
+from app.schemas.recommendation import Selection
+from tests.fakes import ANALYSIS_DATA, make_analysis, make_film
 
 pytestmark = pytest.mark.anyio
 
@@ -169,3 +172,33 @@ async def test_slow_answer_raises_error_without_retry(
         await provider.analyze(USER_TEXT)
 
     generate.assert_awaited_once()
+
+
+# --- select (shares request and error handling with analyze) ---
+
+ANSWERS = UserAnswers(direction=Direction.LEAVE, time=TimeBudget.SHORT)
+VALID_SELECTION = json.dumps({"picks": [{"number": 1, "reason": "Çok sıcak."}]})
+
+
+async def select(provider: GeminiProvider) -> Selection:
+    return await provider.select(USER_TEXT, make_analysis(), ANSWERS, [make_film(1)])
+
+
+async def test_selection_is_returned() -> None:
+    provider, generate = make_provider(answer(VALID_SELECTION))
+
+    selection = await select(provider)
+
+    assert [(p.number, p.reason) for p in selection.picks] == [(1, "Çok sıcak.")]
+    assert generate.await_args is not None
+    config = generate.await_args.kwargs["config"]
+    assert config.system_instruction == SELECTION_SYSTEM_PROMPT
+    assert config.response_schema is Selection
+
+
+async def test_selection_with_no_picks_is_retried_once() -> None:
+    provider, generate = make_provider(answer('{"picks": []}'), answer(VALID_SELECTION))
+
+    await select(provider)
+
+    assert generate.await_count == 2
