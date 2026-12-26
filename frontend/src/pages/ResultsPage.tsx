@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { Recommendations } from '../api/types'
+import tmdbLogo from '../assets/tmdb.svg'
 import { FilmCard } from '../components/FilmCard'
 import { MusicCard } from '../components/MusicCard'
 import { PrimaryButton, Status, TextButton, Title } from '../components/ui'
@@ -65,8 +66,14 @@ export function ResultsPage({
         <TextButton onClick={onChangeAnswers}>{tr.results.changeAnswers}</TextButton>
         <TextButton onClick={onStartOver}>{tr.startOver}</TextButton>
       </div>
-      <footer className="space-y-1 text-sm text-sand">
-        <p lang="en">{tr.credits.tmdb}</p>
+      <footer className="space-y-3 text-sm text-sand">
+        {/* TMDB's terms ask for both its logo and this sentence. */}
+        <div className="flex items-center gap-4">
+          <a href="https://www.themoviedb.org" target="_blank" rel="noreferrer" className="shrink-0">
+            <img src={tmdbLogo} alt="The Movie Database (TMDB)" className="h-11" />
+          </a>
+          <p lang="en">{tr.credits.tmdb}</p>
+        </div>
         <p>{tr.credits.deezer}</p>
       </footer>
     </div>
