@@ -12,6 +12,12 @@ export const tr = {
       'Bu bir terapi uygulaması değildir. Yazdığın metin analiz için bir yapay zekâ servisine gönderilir. Biz kaydetmiyoruz.',
   },
   questions: {
+    medium: 'İzlemelik bir şey mi istersin, dinlemelik mi?',
+    mediums: {
+      watch: 'İzlemelik alayım canım',
+      listen: 'Dinlemelik alayım',
+      both: 'İkisi de olur şekerim',
+    },
     direction: 'Bu duyguda kalmak mı istiyorsun, içinden çıkmak mı?',
     directions: { stay: 'Biraz kalayım', leave: 'Çıkmak istiyorum' },
     time: 'Ne kadar vaktin var?',
@@ -22,6 +28,7 @@ export const tr = {
       movie: 'Film',
       series: 'Dizi',
       documentary: 'Belgesel',
+      tv_show: 'TV programı',
       anime: 'Anime',
       kdrama: 'K-drama',
     },
