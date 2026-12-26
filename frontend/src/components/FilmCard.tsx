@@ -2,7 +2,7 @@ import type { FilmItem } from '../api/types'
 import { tr } from '../locales/tr'
 
 export function FilmCard({ film }: { film: FilmItem }) {
-  const details = [tr.results.kinds[film.kind], film.year].filter(Boolean).join(', ')
+  const details = [tr.questions.filmTypeOptions[film.type], film.year].filter(Boolean).join(', ')
   return (
     <li className="flex gap-4 rounded-2xl bg-dusk p-4">
       <div className="aspect-2/3 w-24 shrink-0 self-start overflow-hidden rounded-lg bg-haze sm:w-32">
@@ -11,7 +11,7 @@ export function FilmCard({ film }: { film: FilmItem }) {
       <div className="min-w-0">
         <h3 className="text-xl font-bold wrap-break-word">{film.title}</h3>
         <p className="text-sm text-sand">{details}</p>
-        {film.overview && <p className="mt-2 line-clamp-5 leading-relaxed">{film.overview}</p>}
+        {film.overview && <p className="mt-2 leading-relaxed">{film.overview}</p>}
         <a
           href={film.url}
           target="_blank"
