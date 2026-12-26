@@ -17,3 +17,14 @@ class Selection(BaseModel):
     """The LLM's choice for one category: candidate numbers, best one first."""
 
     picks: list[int] = Field(min_length=1, max_length=MAX_PICKS)
+
+
+class Translation(BaseModel):
+    """One translated text; the number says which text it belongs to."""
+
+    number: int
+    text: str = Field(min_length=1)
+
+
+class Translations(BaseModel):
+    translations: list[Translation]

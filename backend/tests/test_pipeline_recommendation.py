@@ -8,7 +8,7 @@ from app.schemas.api import (
     RecommendResponse,
     SupportResponse,
 )
-from app.schemas.recommendation import Category, Selection
+from app.schemas.recommendation import Category, Selection, Translation, Translations
 from tests.fakes import FakeContentProvider, FakeLLM, make_analysis, make_film
 
 pytestmark = pytest.mark.anyio
@@ -118,3 +118,17 @@ async def test_only_the_chosen_categories_are_searched() -> None:
     assert set(response.recommendations) == {Category.MUSIC}
     assert (film.calls, music.calls) == (0, 1)
     assert llm.offered == []
+
+
+async def test_only_shown_titles_are_translated() -> None:
+    films = [f.model_copy(update={"overview_in_english": True}) for f in FILMS]
+    translated = Translations(translations=[Translation(number=1, text="Konu")])
+    llm = FakeLLM(selection=picks(6, 1, 2, 3), translations=translated)
+
+    response = await recommend(llm, FakeContentProvider(films))
+
+    assert isinstance(response, RecommendationsResponse)
+    first = response.recommendations[Category.FILM][0]
+    assert first.category == "film"
+    assert first.overview == "Konu"
+    assert [len(texts) for texts in llm.to_translate] == [4]

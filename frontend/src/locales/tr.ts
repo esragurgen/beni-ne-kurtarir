@@ -45,6 +45,7 @@ export const tr = {
     categories: { film: 'İzle', music: 'Dinle' },
     emptyCategory: 'Burada şu an uygun bir şey bulamadık.',
     overviewInEnglish: 'Konunun Türkçesi yok, İngilizcesi:',
+    overviewTranslated: 'Konu yapay zekâ ile Türkçeye çevrildi.',
     noOverview: 'Bu yapımın konusu bulunamadı.',
     openTmdb: "TMDB'de aç",
     openDeezer: "Deezer'da aç",

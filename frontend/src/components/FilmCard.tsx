@@ -15,6 +15,7 @@ export function FilmCard({ film }: { film: FilmItem }) {
         <p lang={film.overview_in_english ? 'en' : undefined} className="mt-2 leading-relaxed">
           {film.overview || tr.results.noOverview}
         </p>
+        {film.overview_translated && <p className="mt-1 text-sm text-sand">{tr.results.overviewTranslated}</p>}
         <a
           href={film.url}
           target="_blank"
