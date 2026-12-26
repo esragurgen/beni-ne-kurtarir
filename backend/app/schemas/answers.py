@@ -1,6 +1,8 @@
 from enum import StrEnum
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+from app.schemas.analysis import TitleKind
 
 
 class Direction(StrEnum):
@@ -18,8 +20,31 @@ class TimeBudget(StrEnum):
     EVENING = "evening"  # the whole evening
 
 
+class FilmType(StrEnum):
+    """What the user can choose to watch. Every title has exactly one type."""
+
+    MOVIE = "movie"
+    SERIES = "series"
+    DOCUMENTARY = "documentary"  # movie or TV
+    ANIME = "anime"  # movie or TV
+    KDRAMA = "kdrama"
+
+
+class Origin(StrEnum):
+    TURKISH = "turkish"
+    FOREIGN = "foreign"
+
+
 class UserAnswers(BaseModel):
-    """The user's answers to the questions asked after the analysis."""
+    """The user's answers to the questions asked after the analysis.
+
+    The lists are optional filters; an empty one means "no preference".
+    """
 
     direction: Direction
     time: TimeBudget
+    film_types: list[FilmType] = Field(default=[], max_length=len(FilmType))
+    # Not used for anime and K-dramas, whose origin is already known.
+    film_origins: list[Origin] = Field(default=[], max_length=len(Origin))
+    anime_kinds: list[TitleKind] = Field(default=[], max_length=len(TitleKind))
+    music_origins: list[Origin] = Field(default=[], max_length=len(Origin))

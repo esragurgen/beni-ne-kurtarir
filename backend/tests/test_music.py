@@ -14,7 +14,7 @@ from app.providers.deezer import (
 from app.providers.music import MAX_CANDIDATES, MusicProvider
 from app.rules.music import EXCLUDED_WHEN_LEAVING, FALLBACK_MOOD, music_moods
 from app.schemas.analysis import EmotionAnalysis, MusicMood, Need
-from app.schemas.answers import Direction, TimeBudget, UserAnswers
+from app.schemas.answers import Direction, Origin, TimeBudget, UserAnswers
 from tests.fakes import ANALYSIS_DATA
 
 pytestmark = pytest.mark.anyio
@@ -76,6 +76,42 @@ def test_fallback_mood_is_allowed_for_every_need(need: Need) -> None:
 def test_every_mood_has_its_own_playlist() -> None:
     assert set(MOOD_PLAYLIST_IDS) == set(MusicMood)
     assert len(set(MOOD_PLAYLIST_IDS.values())) == len(MusicMood)
+
+
+def with_origins(answers: UserAnswers, *origins: Origin) -> UserAnswers:
+    return answers.model_copy(update={"music_origins": list(origins)})
+
+
+def test_origin_replaces_moods_by_the_closest_one() -> None:
+    analysis = make(MusicMood.ENERGETIC, MusicMood.TURKISH_ACOUSTIC)
+    turkish, foreign = Origin.TURKISH, Origin.FOREIGN
+
+    assert music_moods(analysis, with_origins(STAY, turkish)) == [
+        MusicMood.TURKISH_POP,
+        MusicMood.TURKISH_ACOUSTIC,
+    ]
+    assert music_moods(analysis, with_origins(STAY, foreign)) == [
+        MusicMood.ENERGETIC,
+        MusicMood.ACOUSTIC,
+    ]
+    assert music_moods(analysis, with_origins(STAY, foreign, turkish)) == [
+        MusicMood.TURKISH_POP,
+        MusicMood.ENERGETIC,
+        MusicMood.TURKISH_ACOUSTIC,
+        MusicMood.ACOUSTIC,
+    ]
+
+
+@pytest.mark.parametrize("mood", list(MusicMood))
+@pytest.mark.parametrize("origin", list(Origin))
+def test_origin_filter_always_leaves_an_allowed_mood(
+    mood: MusicMood, origin: Origin
+) -> None:
+    moods = music_moods(make(mood), with_origins(LEAVE, origin))
+
+    assert moods
+    assert not set(moods) & EXCLUDED_WHEN_LEAVING
+    assert all(("turkish" in m) is (origin is Origin.TURKISH) for m in moods)
 
 
 # --- client ---
@@ -177,3 +213,18 @@ async def test_seen_songs_are_left_out() -> None:
     songs = await provider.search_candidates(make(MusicMood.CALM), STAY, ["1", "3"])
 
     assert [s.deezer_id for s in songs] == [2]  # another song by a seen artist is fine
+
+
+async def test_most_songs_are_popular_ones() -> None:
+    # Songs 0-29 are the most played third of the playlist.
+    tracks = [track(i, rank=1000 - i) for i in range(90)]
+    client = make_client({MusicMood.CALM: {"data": tracks}})
+    provider = MusicProvider(client, random.Random(1))
+
+    first = [
+        (await provider.search_candidates(make(MusicMood.CALM), STAY))[0].deezer_id
+        for _ in range(100)
+    ]
+
+    popular = sum(id < 30 for id in first)
+    assert 65 <= popular <= 95  # about 80%: lesser known songs still appear

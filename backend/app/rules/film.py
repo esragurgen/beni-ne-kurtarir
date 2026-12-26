@@ -6,8 +6,20 @@ Rules live in code, not in the LLM prompt, so they always apply and can be teste
 from dataclasses import dataclass
 
 from app.rules.sensitive import SensitiveTheme, excluded_themes
-from app.schemas.analysis import EmotionAnalysis, Energy, FilmGenre, Need
-from app.schemas.answers import Direction, TimeBudget, UserAnswers
+from app.schemas.analysis import (
+    EmotionAnalysis,
+    Energy,
+    FilmGenre,
+    Need,
+    TitleKind,
+)
+from app.schemas.answers import (
+    Direction,
+    FilmType,
+    Origin,
+    TimeBudget,
+    UserAnswers,
+)
 
 # Genres that work against a need, whatever the user answered.
 EXCLUDED_BY_NEED: dict[Need, frozenset[FilmGenre]] = {
@@ -41,6 +53,16 @@ FALLBACK_GENRE: dict[Need, FilmGenre] = {
 
 MAX_EPISODE_MINUTES = 60  # "short": one episode
 MAX_MOVIE_MINUTES = 130  # "1-2 hours": a movie that ends in time
+MAX_SHORT_MOVIE_MINUTES = 100  # "short", but the user chose only movies
+
+
+@dataclass(frozen=True)
+class FilmSearch:
+    """One kind of title to look for. None means "any"."""
+
+    kind: TitleKind
+    type: FilmType | None = None
+    origin: Origin | None = None
 
 
 @dataclass(frozen=True)
@@ -53,9 +75,14 @@ class FilmRules:
     excluded_genres: frozenset[FilmGenre]
     excluded_themes: frozenset[SensitiveTheme]
     genres: list[FilmGenre]  # genres to search, most important first
-    movies_allowed: bool
+    searches: list[FilmSearch]  # a title must fit one of them; never empty
     max_movie_minutes: int | None
     max_episode_minutes: int | None
+
+    @property
+    def kinds(self) -> set[TitleKind]:
+        """Movies, TV or both: what may be suggested at all."""
+        return {search.kind for search in self.searches}
 
 
 def film_rules(analysis: EmotionAnalysis, answers: UserAnswers) -> FilmRules:
@@ -66,16 +93,51 @@ def film_rules(analysis: EmotionAnalysis, answers: UserAnswers) -> FilmRules:
         genres = [FALLBACK_GENRE[analysis.need]]
 
     short = answers.time is TimeBudget.SHORT
+    searches = film_searches(answers)
+    if short:
+        # A movie does not fit, unless the user chose nothing but movies.
+        shows = [search for search in searches if search.kind is TitleKind.TV]
+        searches = shows or searches
+
+    movie_limits = {
+        TimeBudget.SHORT: MAX_SHORT_MOVIE_MINUTES,
+        TimeBudget.MEDIUM: MAX_MOVIE_MINUTES,
+    }
+
     return FilmRules(
         excluded_genres=excluded,
         excluded_themes=excluded_themes(analysis, answers),
         genres=genres,
-        movies_allowed=not short,
-        max_movie_minutes=(
-            MAX_MOVIE_MINUTES if answers.time is TimeBudget.MEDIUM else None
-        ),
+        searches=searches,
+        max_movie_minutes=movie_limits.get(answers.time),
         max_episode_minutes=MAX_EPISODE_MINUTES if short else None,
     )
+
+
+def film_searches(answers: UserAnswers) -> list[FilmSearch]:
+    """Turn the user's filters into searches; each choice gets its own."""
+    # Going through the enums drops repeats and keeps a fixed order.
+    origins: list[Origin | None] = [o for o in Origin if o in answers.film_origins]
+    origins = origins or [None]
+    anime_kinds = [k for k in TitleKind if k in answers.anime_kinds] or list(TitleKind)
+    types = [t for t in FilmType if t in answers.film_types]
+    if not types:
+        return [FilmSearch(k, origin=o) for o in origins for k in TitleKind]
+
+    searches = []
+    for type in types:
+        match type:
+            case FilmType.MOVIE:
+                searches += [FilmSearch(TitleKind.MOVIE, type, o) for o in origins]
+            case FilmType.SERIES:
+                searches += [FilmSearch(TitleKind.TV, type, o) for o in origins]
+            case FilmType.DOCUMENTARY:
+                searches += [FilmSearch(k, type, o) for o in origins for k in TitleKind]
+            case FilmType.ANIME:
+                searches += [FilmSearch(k, type) for k in anime_kinds]
+            case FilmType.KDRAMA:
+                searches.append(FilmSearch(TitleKind.TV, type))
+    return searches
 
 
 def excluded_genres(

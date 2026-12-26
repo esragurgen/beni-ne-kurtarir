@@ -78,6 +78,7 @@ def test_selection_content_numbers_candidates_and_hides_internal_fields() -> Non
             "original_title": f"Original {n}",
             "year": 2000 + n,
             "kind": "movie",
+            "type": "movie",
             "overview": f"Overview {n}",
         }
         for n in (1, 2)

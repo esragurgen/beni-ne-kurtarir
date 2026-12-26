@@ -1,3 +1,4 @@
+import unicodedata
 from typing import NamedTuple
 
 import httpx
@@ -5,6 +6,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.rules.sensitive import SensitiveTheme
 from app.schemas.analysis import FilmGenre, TitleKind
+from app.schemas.answers import FilmType
 from app.schemas.candidate import FilmCandidate
 
 BASE_URL = "https://api.themoviedb.org/3"
@@ -15,13 +17,21 @@ WEBSITE_URL = "https://www.themoviedb.org"
 REQUEST_TIMEOUT_SECONDS = 10
 
 DEFAULT_LANGUAGE = "tr-TR"
+# For titles that TMDb has only in another alphabet, e.g. Japanese.
+FALLBACK_LANGUAGE = "en-US"
 
 # A suggested year may be off by one (e.g. festival vs. cinema release).
 YEAR_TOLERANCE = 1
 
-# Only well-known, well-rated titles are found by genre.
-DISCOVER_MIN_RATING = "7"
-DISCOVER_MIN_VOTES = "500"
+
+class Quality(NamedTuple):
+    """How well-known and well-rated a title found by genre must be."""
+
+    min_votes: int
+    min_rating: float
+
+
+DEFAULT_QUALITY = Quality(min_votes=500, min_rating=7)
 
 
 class TMDbError(Exception):
@@ -70,6 +80,15 @@ FILM_GENRE_IDS: dict[FilmGenre, GenreIds] = {
     FilmGenre.WAR: GenreIds(movie=10752, tv=10768),  # TV: "War & Politics"
     FilmGenre.WESTERN: GenreIds(movie=37, tv=37),
 }
+
+# What makes a title a documentary, an anime or a K-drama on TMDb.
+# The genre ids are the same for movies and TV.
+TYPE_GENRE_IDS: dict[FilmType, int] = {
+    FilmType.DOCUMENTARY: 99,
+    FilmType.ANIME: 16,  # animation
+    FilmType.KDRAMA: 18,  # drama
+}
+TYPE_LANGUAGES: dict[FilmType, str] = {FilmType.ANIME: "ja", FilmType.KDRAMA: "ko"}
 
 # TMDb keywords (shared by movies and TV) for each sensitive theme. Keywords are
 # added by TMDb users, so a title may miss them. Names are checked with try_tmdb.
@@ -147,6 +166,7 @@ class _Result(BaseModel):
     poster_path: str | None = None
     vote_average: float = 0
     genre_ids: list[int] = []
+    original_language: str = ""
 
 
 class _MovieResult(_Result):
@@ -195,6 +215,29 @@ def _year(date: str) -> int | None:
     return int(date[:4]) if date[:4].isdigit() else None
 
 
+def _title(result: _MovieResult | _TvResult) -> str:
+    return result.title if isinstance(result, _MovieResult) else result.name
+
+
+def _is_latin(text: str) -> bool:
+    return all(
+        unicodedata.name(char, "").startswith("LATIN")
+        for char in text
+        if char.isalpha()
+    )
+
+
+def _film_type(kind: TitleKind, genre_ids: list[int], language: str) -> FilmType:
+    if TYPE_GENRE_IDS[FilmType.DOCUMENTARY] in genre_ids:
+        return FilmType.DOCUMENTARY
+    for type in (FilmType.ANIME, FilmType.KDRAMA):
+        if type is FilmType.KDRAMA and kind is TitleKind.MOVIE:
+            continue
+        if TYPE_GENRE_IDS[type] in genre_ids and language == TYPE_LANGUAGES[type]:
+            return type
+    return FilmType.MOVIE if kind is TitleKind.MOVIE else FilmType.SERIES
+
+
 def _candidate(result: _MovieResult | _TvResult, from_llm: bool) -> FilmCandidate:
     if isinstance(result, _MovieResult):
         kind, title, original = TitleKind.MOVIE, result.title, result.original_title
@@ -207,8 +250,10 @@ def _candidate(result: _MovieResult | _TvResult, from_llm: bool) -> FilmCandidat
         key=f"{kind}-{result.id}",  # movie and TV ids overlap
         tmdb_id=result.id,
         kind=kind,
+        type=_film_type(kind, result.genre_ids, result.original_language),
         title=title,
         original_title=original,
+        original_language=result.original_language,
         year=year,
         overview=result.overview,
         image_url=poster,
@@ -275,21 +320,29 @@ class TMDbClient:
         without_genre_ids: list[int] | None = None,
         without_keyword_ids: list[int] | None = None,
         max_runtime: int | None = None,
+        original_language: str | None = None,
+        quality: Quality = DEFAULT_QUALITY,
         language: str = DEFAULT_LANGUAGE,
     ) -> list[FilmCandidate]:
         """Return popular, well-rated titles that have all of the genres.
+
+        No genres means any genre. original_language is what the title was made
+        in; language is only for the answer's texts.
 
         Titles with any of without_genre_ids or without_keyword_ids are left
         out. max_runtime is in minutes; for TV it limits the length of an episode.
         """
         params = {
-            "with_genres": _join(genre_ids),  # AND: all of them
             "sort_by": "popularity.desc",
-            "vote_average.gte": DISCOVER_MIN_RATING,
-            "vote_count.gte": DISCOVER_MIN_VOTES,
+            "vote_average.gte": str(quality.min_rating),
+            "vote_count.gte": str(quality.min_votes),
             "include_adult": "false",
             "language": language,
         }
+        if genre_ids:
+            params["with_genres"] = _join(genre_ids)  # AND: all of them
+        if original_language is not None:
+            params["with_original_language"] = original_language
         if without_genre_ids:
             params["without_genres"] = _join(without_genre_ids)  # any of them
         if without_keyword_ids:
@@ -331,6 +384,31 @@ class TMDbClient:
             raise TMDbError(f"Unexpected answer from TMDb ({path})") from error
 
     async def _results(
+        self, path: str, params: dict[str, str], kind: TitleKind
+    ) -> list[_MovieResult] | list[_TvResult]:
+        """Titles that are not in the Latin alphabet are replaced by English ones.
+
+        TMDb sends the original title when it has no translation.
+        """
+        results = await self._page(path, params, kind)
+        if all(_is_latin(_title(result)) for result in results):
+            return results
+        try:
+            english = await self._page(
+                path, params | {"language": FALLBACK_LANGUAGE}, kind
+            )
+        except TMDbError:
+            return results  # an unreadable title is better than none
+        titles = {result.id: _title(result) for result in english}
+        for result in results:
+            if not _is_latin(_title(result)) and result.id in titles:
+                if isinstance(result, _MovieResult):
+                    result.title = titles[result.id]
+                else:
+                    result.name = titles[result.id]
+        return results
+
+    async def _page(
         self, path: str, params: dict[str, str], kind: TitleKind
     ) -> list[_MovieResult] | list[_TvResult]:
         body = await self._get(path, params)

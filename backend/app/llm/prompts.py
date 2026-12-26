@@ -107,7 +107,8 @@ def selection_content(
                 "need",
             },
         ),
-        **answers.model_dump(mode="json"),
+        # The filters are left out: every candidate already follows them.
+        **answers.model_dump(mode="json", include={"direction", "time"}),
         "candidates": [
             {"number": number}
             | candidate.model_dump(mode="json", include=candidate.PROMPT_FIELDS)

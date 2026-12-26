@@ -55,6 +55,7 @@ class _Track(BaseModel):
     link: str
     readable: bool = False  # False when it cannot be played
     explicit_lyrics: bool = False
+    rank: int = 0
     artist: _Artist
     album: _Album
 
@@ -108,6 +109,7 @@ class DeezerClient:
                 image_url=track.album.cover_big,
                 url=track.link,
                 mood=mood,
+                rank=track.rank,
             )
             for track in page.data
             if track.readable and not track.explicit_lyrics

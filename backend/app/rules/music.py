@@ -3,8 +3,10 @@
 Rules live in code, not in the LLM prompt, so they always apply and can be tested.
 """
 
+from itertools import chain, zip_longest
+
 from app.schemas.analysis import EmotionAnalysis, MusicMood, Need
-from app.schemas.answers import Direction, UserAnswers
+from app.schemas.answers import Direction, Origin, UserAnswers
 
 # Moods that keep the user in a feeling they want to leave.
 # The Turkish acoustic playlist is calm, but many of its songs are about breakups.
@@ -23,9 +25,51 @@ FALLBACK_MOOD: dict[Need, MusicMood] = {
 }
 
 
+# The closest Turkish mood; the others become TURKISH_ACOUSTIC.
+CLOSEST_TURKISH: dict[MusicMood, MusicMood] = {
+    MusicMood.FEEL_GOOD: MusicMood.TURKISH_POP,
+    MusicMood.ENERGETIC: MusicMood.TURKISH_POP,
+    MusicMood.MOTIVATIONAL: MusicMood.TURKISH_ROCK,
+}
+# The closest foreign mood of every Turkish one.
+CLOSEST_FOREIGN: dict[MusicMood, MusicMood] = {
+    MusicMood.TURKISH_POP: MusicMood.FEEL_GOOD,
+    MusicMood.TURKISH_ROCK: MusicMood.MOTIVATIONAL,
+    MusicMood.TURKISH_ACOUSTIC: MusicMood.ACOUSTIC,
+}
+
+
 def music_moods(analysis: EmotionAnalysis, answers: UserAnswers) -> list[MusicMood]:
-    """Moods to play for this user, most important first; never empty."""
-    moods = analysis.music.moods
+    """Moods to play for this user, most important first; never empty.
+
+    With an origin filter, moods of the other origin are replaced by the closest
+    one. If the user chose both origins, the result has moods of both.
+    """
+    fallback = FALLBACK_MOOD[analysis.need]
+    origins = [origin for origin in Origin if origin in answers.music_origins]
+    if not origins:
+        return _allowed(analysis.music.moods, answers) or [fallback]
+
+    per_origin = []
+    for origin in origins:
+        moods = [_closest(mood, origin) for mood in analysis.music.moods]
+        # The lively Turkish mood is fine for someone who wants to leave a feeling.
+        last = MusicMood.TURKISH_POP if origin is Origin.TURKISH else fallback
+        per_origin.append(_allowed(moods, answers) or [last])
+    turns = chain(*zip_longest(*per_origin))
+    return list(dict.fromkeys(mood for mood in turns if mood is not None))
+
+
+def _allowed(moods: list[MusicMood], answers: UserAnswers) -> list[MusicMood]:
     if answers.direction is Direction.LEAVE:
-        moods = [mood for mood in moods if mood not in EXCLUDED_WHEN_LEAVING]
-    return moods or [FALLBACK_MOOD[analysis.need]]
+        return [mood for mood in moods if mood not in EXCLUDED_WHEN_LEAVING]
+    return moods
+
+
+def _closest(mood: MusicMood, origin: Origin) -> MusicMood:
+    """The mood itself if it has this origin, else the closest one that does."""
+    if origin is Origin.FOREIGN:
+        return CLOSEST_FOREIGN.get(mood, mood)
+    if mood in CLOSEST_FOREIGN:  # already Turkish
+        return mood
+    return CLOSEST_TURKISH.get(mood, MusicMood.TURKISH_ACOUSTIC)
