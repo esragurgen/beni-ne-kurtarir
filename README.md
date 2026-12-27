@@ -7,9 +7,18 @@ structured analysis, and the backend uses it to find real movies, shows and song
 > [!NOTE]
 > The interface is in Turkish. This is a personal portfolio project, not a therapy app.
 
-| 1. Write | 2. Answer a few questions | 3. Get suggestions |
-| :---: | :---: | :---: |
-| <img src=".github/images/write.png" alt="A page that asks how the user is today, with a text box" width="270"> | <img src=".github/images/questions.png" alt="A summary of the feeling, with questions about mood, time and type of content" width="270"> | <img src=".github/images/results.png" alt="Two suggested movies with posters and descriptions" width="270"> |
+<table>
+  <tr>
+    <th>1. Write</th>
+    <th>2. Answer a few questions</th>
+    <th>3. Get suggestions</th>
+  </tr>
+  <tr>
+    <td valign="top"><img src=".github/images/write.png" alt="A page that asks how the user is today, with a text box" width="270"></td>
+    <td valign="top"><img src=".github/images/questions.png" alt="A summary of the feeling, with questions about mood, time and type of content" width="270"></td>
+    <td valign="top"><img src=".github/images/results.png" alt="Two suggested movies with posters and descriptions" width="270"></td>
+  </tr>
+</table>
 
 ## Features
 
