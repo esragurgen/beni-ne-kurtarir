@@ -1,0 +1,160 @@
+# Beni Ne Kurtarır?
+
+*"What will save me?"* is a web app that turns how you feel into something to watch or
+listen to. You write about your day in your own words. An LLM turns the text into a
+structured analysis, and the backend uses it to find real movies, shows and songs.
+
+> [!NOTE]
+> The interface is in Turkish. This is a personal portfolio project, not a therapy app.
+
+| 1. Write | 2. Answer a few questions | 3. Get suggestions |
+| :---: | :---: | :---: |
+| <img src=".github/images/write.png" alt="A page that asks how the user is today, with a text box" width="270"> | <img src=".github/images/questions.png" alt="A summary of the feeling, with questions about mood, time and type of content" width="270"> | <img src=".github/images/results.png" alt="Two suggested movies with posters and descriptions" width="270"> |
+
+## Features
+
+- **Free text in, structured analysis out:** emotion, energy, need and fitting genres.
+- **Stay or leave:** the user decides whether to stay in the feeling or get out of it.
+- **Movies and shows:** movies, series, documentaries, TV shows, anime and K-dramas,
+  filtered by available time and by Turkish or foreign origin.
+- **Music:** songs from hand-picked Deezer playlists, played inside the page.
+- **More suggestions:** new titles on request, without repeating the ones already shown.
+- **Crisis support:** if the text suggests that the user may be at risk, the app shows
+  Turkish help lines instead of suggestions.
+
+## How it works
+
+```mermaid
+flowchart TD
+    A[User's text] --> B[Gemini: structured analysis]
+    B -->|possible risk| S[Support page with help lines]
+    B --> Q[User's answers: stay or leave, time, filters]
+    Q --> R[Rules in code: excluded genres and themes, time limits]
+    R --> T[TMDb: movie and TV candidates]
+    R --> D[Deezer: songs from playlists]
+    T --> G[Gemini: picks from the numbered candidates]
+    G --> O[Up to 4 titles per category]
+    D --> O
+```
+
+### Design decisions
+
+- **The LLM never calls an API.** It fills in a fixed schema (Pydantic models and enums).
+  The code does every search, and titles suggested by the LLM are checked on TMDb first.
+- **Business rules live in code, not in the prompt.** For example, a tired user who wants
+  to leave the feeling gets no horror, thrillers or war films. This makes the rules testable.
+- **Sensitive themes are filtered.** Titles tagged on TMDb with suicide, self-harm or
+  eating disorders are left out for everyone; other heavy themes depend on the user's need
+  and on whether they want to leave the feeling.
+- **The app keeps working when a service fails.** If one content API is down, its category is
+  empty and the other one is still shown. If the LLM cannot pick, the best candidates that
+  follow the rules are used.
+- **Providers sit behind interfaces.** `LLMProvider` and `ContentProvider` separate the
+  pipeline from Gemini, TMDb and Deezer.
+- **The API is stateless.** The client sends the analysis and the answers back, so the
+  server needs no session or database.
+
+### Privacy
+
+The app does not store or log the user's text. The text is sent to the Gemini API once, for
+the analysis; later steps use only the analysis. Google's own terms apply to data sent to
+Gemini. API keys stay in the backend.
+
+## Tech stack
+
+| Part | Technologies |
+| --- | --- |
+| Backend | Python 3.12, FastAPI, Pydantic v2, httpx, google-genai |
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, TanStack Query |
+| Quality | pytest, Ruff, mypy (strict), Vitest, Testing Library, ESLint |
+| External APIs | Google Gemini, TMDb, Deezer |
+
+## Getting started
+
+You need:
+
+- [uv](https://docs.astral.sh/uv/), which also installs Python if needed
+- [Node.js](https://nodejs.org/) 24.15 or a newer LTS version
+- A [Gemini API key](https://aistudio.google.com/) and the name of a Gemini Flash model
+- A [TMDb](https://www.themoviedb.org/settings/api) API Read Access Token
+
+Deezer needs no key.
+
+**1. Backend**
+
+```bash
+git clone https://github.com/esragurgen/beni-ne-kurtarir.git
+cd beni-ne-kurtarir/backend
+cp .env.example .env
+```
+
+Fill in the three values in `.env`, then start the server:
+
+```bash
+uv sync
+uv run fastapi dev app/main.py
+```
+
+It runs at <http://127.0.0.1:8000>, with interactive API docs at `/docs`.
+
+**2. Frontend**, in a second terminal, from the project folder:
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+Open <http://localhost:5173>. The Vite server forwards `/api` requests to the backend.
+
+## Tests and checks
+
+The tests use fakes and mocks, so they need no API keys and no network.
+
+```bash
+# in backend/
+uv run pytest
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy app tests scripts
+
+# in frontend/
+npm test
+npm run lint
+npm run build
+```
+
+## Project structure
+
+```
+backend/
+  app/
+    api/        HTTP routes, no business logic
+    pipeline/   the flow: analysis, candidates, selection, translation
+    rules/      business rules and sensitive themes
+    providers/  TMDb and Deezer clients
+    llm/        LLM interface, Gemini implementation, prompts
+    schemas/    Pydantic models
+  scripts/      manual checks against the real APIs
+  tests/
+frontend/
+  src/
+    pages/      write, questions, results, support
+    components/
+    api/        backend client and types
+    locales/    all interface texts
+```
+
+## Roadmap
+
+- Docker Compose setup and a public deployment
+- Books, podcasts and games
+- English interface
+
+## Credits
+
+<img src="frontend/src/assets/tmdb.svg" alt="TMDB logo" width="120">
+
+This product uses the TMDB API but is not endorsed or certified by TMDB. Movie and TV data
+and posters come from [TMDB](https://www.themoviedb.org/). Music comes from
+[Deezer](https://www.deezer.com/).
