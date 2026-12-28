@@ -76,30 +76,43 @@ Gemini. API keys stay in the backend.
 | Backend | Python 3.12, FastAPI, Pydantic v2, httpx, google-genai |
 | Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, TanStack Query |
 | Quality | pytest, Ruff, mypy (strict), Vitest, Testing Library, ESLint |
+| Containers | Docker, Docker Compose, Nginx |
 | External APIs | Google Gemini, TMDb, Deezer |
 
 ## Getting started
+
+You need a [Gemini API key](https://aistudio.google.com/) with the name of a Gemini Flash
+model, and a [TMDb](https://www.themoviedb.org/settings/api) API Read Access Token. Deezer
+needs no key.
+
+```bash
+git clone https://github.com/esragurgen/beni-ne-kurtarir.git
+cd beni-ne-kurtarir
+cp backend/.env.example backend/.env
+```
+
+Fill in the three values in `backend/.env`. Then run the app in one of these two ways.
+
+### With Docker
+
+```bash
+docker compose up --build
+```
+
+Open <http://localhost:8080>. Nginx serves the built site and forwards `/api` requests to
+the backend.
+
+### For development
 
 You need:
 
 - [uv](https://docs.astral.sh/uv/), which also installs Python if needed
 - [Node.js](https://nodejs.org/) 24.15 or a newer LTS version
-- A [Gemini API key](https://aistudio.google.com/) and the name of a Gemini Flash model
-- A [TMDb](https://www.themoviedb.org/settings/api) API Read Access Token
-
-Deezer needs no key.
 
 **1. Backend**
 
 ```bash
-git clone https://github.com/esragurgen/beni-ne-kurtarir.git
-cd beni-ne-kurtarir/backend
-cp .env.example .env
-```
-
-Fill in the three values in `.env`, then start the server:
-
-```bash
+cd backend
 uv sync
 uv run fastapi dev app/main.py
 ```
@@ -156,7 +169,7 @@ frontend/
 
 ## Roadmap
 
-- Docker Compose setup and a public deployment
+- Request limits and a public deployment
 - Books, podcasts and games
 - English interface
 
