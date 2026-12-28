@@ -148,7 +148,7 @@ Open <http://localhost:5173>. The Vite server forwards `/api` requests to the ba
 [`render.yaml`](render.yaml) describes the app for [Render](https://render.com/): the site as
 static files and the backend as a Docker container. Render asks for the API keys when the
 Blueprint is created. A change on `main` is deployed only after the checks below pass in
-GitHub Actions.
+GitHub Actions, and a pull request can be merged only when they pass.
 
 ## Tests and checks
 
