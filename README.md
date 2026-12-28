@@ -1,5 +1,7 @@
 # Beni Ne Kurtarır?
 
+[![CI](https://github.com/esragurgen/beni-ne-kurtarir/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/esragurgen/beni-ne-kurtarir/actions/workflows/ci.yml)
+
 *"What will save me?"* is a web app that turns how you feel into something to watch or
 listen to. You write about your day in your own words. An LLM turns the text into a
 structured analysis, and the backend uses it to find real movies, shows and songs.
@@ -87,6 +89,7 @@ so the site shows a notice there instead, based on the browser's time zone.
 | Backend | Python 3.12, FastAPI, Pydantic v2, httpx, google-genai |
 | Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, TanStack Query |
 | Quality | pytest, Ruff, mypy (strict), Vitest, Testing Library, ESLint |
+| CI/CD | GitHub Actions, Render |
 | Containers | Docker, Docker Compose, Nginx |
 | External APIs | Google Gemini, TMDb, Deezer |
 
@@ -144,7 +147,8 @@ Open <http://localhost:5173>. The Vite server forwards `/api` requests to the ba
 
 [`render.yaml`](render.yaml) describes the app for [Render](https://render.com/): the site as
 static files and the backend as a Docker container. Render asks for the API keys when the
-Blueprint is created.
+Blueprint is created. A change on `main` is deployed only after the checks below pass in
+GitHub Actions.
 
 ## Tests and checks
 
