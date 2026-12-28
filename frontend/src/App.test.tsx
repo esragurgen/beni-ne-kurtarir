@@ -87,6 +87,28 @@ test('keeps the text and allows a retry when the analysis fails', async () => {
   expect(await screen.findByText(ANALYSIS.summary)).toBeInTheDocument()
 })
 
+test('at the daily limit says so, gives the emergency number and keeps the text', async () => {
+  const { user } = start(new Response('{}', { status: 429 }))
+
+  await write(user)
+
+  expect(await screen.findByText(tr.errors.dailyLimit, { exact: false })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: tr.support.emergencyLine })).toHaveAttribute('href', 'tel:112')
+  expect(screen.queryByText(tr.errors.analyze)).not.toBeInTheDocument()
+  expect(screen.getByLabelText(tr.write.label)).toHaveValue('yorgunum')
+})
+
+test('keeps the current titles at the daily limit', async () => {
+  const { user } = start(analyzed(), recommended(), new Response('{}', { status: 429 }))
+  await write(user)
+  await answer(user)
+
+  await user.click(await screen.findByRole('button', { name: tr.results.more }))
+
+  expect(await screen.findByText(tr.errors.dailyLimit, { exact: false })).toBeInTheDocument()
+  expect(screen.getByText('Komşum Totoro')).toBeInTheDocument()
+})
+
 test('keeps the answers when the recommendations fail', async () => {
   const { user } = start(analyzed(), new Response('{}', { status: 500 }))
 
