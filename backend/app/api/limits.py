@@ -1,8 +1,10 @@
+from collections.abc import Collection
 from functools import lru_cache
-from ipaddress import IPv6Address, ip_address, ip_network
+from ipaddress import IPv4Address, IPv6Address, ip_address, ip_network
 from typing import Annotated, Any
 
 from fastapi import Depends, HTTPException, Request, status
+from pydantic import IPvAnyNetwork
 
 from app.config import Settings, get_settings
 from app.rules.limits import DailyLimit
@@ -32,31 +34,31 @@ def limit_person(
     limit: Annotated[DailyLimit, Depends(get_person_limit)],
 ) -> None:
     """Reject the request if this visitor has used up today's requests."""
-    if not limit.take(visitor_key(request, settings.trusted_proxies)):
+    if not limit.take(visitor_key(request, settings.trusted_proxy_networks)):
         raise daily_limit_error()
 
 
-def visitor_key(request: Request, trusted_proxies: int) -> str:
+def visitor_key(request: Request, trusted: Collection[IPvAnyNetwork]) -> str:
     """Tell visitors apart by IP address; the app has no accounts.
 
     Behind proxies the address is in X-Forwarded-For. Each proxy adds the address
-    it sees to the end, and a visitor can write anything before that, so only the
-    entries added by our own proxies count.
+    it sees to the end, and a visitor can write anything before that. So we go back
+    from the end: the first address that is not one of our proxies is the visitor.
     """
     peer = request.client.host if request.client else "unknown"
-    if trusted_proxies:
-        forwarded = ",".join(request.headers.getlist("x-forwarded-for")).split(",")
-        if len(forwarded) >= trusted_proxies:
-            return _network(forwarded[-trusted_proxies].strip()) or peer
-    return _network(peer) or peer
+    forwarded = ",".join(request.headers.getlist("x-forwarded-for")).split(",")
+    for address in (peer, *reversed(forwarded)):
+        try:
+            ip = ip_address(address.strip())
+        except ValueError:
+            break
+        if not any(ip in network for network in trusted):
+            return _visitor(ip)
+    return peer
 
 
-def _network(address: str) -> str | None:
+def _visitor(ip: IPv4Address | IPv6Address) -> str:
     """One home usually has a whole IPv6 /64 network, so it counts as one visitor."""
-    try:
-        ip = ip_address(address)
-    except ValueError:
-        return None
     if isinstance(ip, IPv6Address):
         return str(ip_network((ip, 64), strict=False))
     return str(ip)

@@ -4,7 +4,7 @@ services:
     build: ./backend
     env_file: ./backend/.env
     environment:
-      TRUSTED_PROXIES: "1"  # Nginx in the frontend container
+      TRUSTED_PROXY_NETWORKS: 172.16.0.0/12  # Docker's own networks
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
       interval: 10s

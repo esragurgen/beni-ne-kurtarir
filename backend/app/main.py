@@ -1,7 +1,7 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 
 from app.api import analyze, recommend
 from app.config import get_settings
@@ -27,12 +27,3 @@ app.include_router(recommend.router)
 @app.get("/health")
 async def health() -> dict[str, str]:
     return {"status": "ok"}
-
-
-@app.post("/debug/address", include_in_schema=False)
-async def debug_address(request: Request) -> dict[str, str | None]:
-    """Temporary: show callers how their own address arrives through the proxies."""
-    names = ("x-forwarded-for", "cf-connecting-ip", "true-client-ip", "x-real-ip")
-    return {name: request.headers.get(name) for name in names} | {
-        "peer": request.client.host if request.client else None
-    }
