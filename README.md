@@ -69,8 +69,13 @@ flowchart TD
 ### Privacy
 
 The app does not store or log the user's text. The text is sent to the Gemini API once, for
-the analysis; later steps use only the analysis. Google's own terms apply to data sent to
-Gemini. IP addresses are kept in memory until the next day to apply the daily limit. API keys stay in the backend.
+the analysis; later steps use only the analysis. IP addresses are kept in memory until the
+next day to apply the daily limit. API keys stay in the backend.
+
+The app uses Gemini's free tier. There, Google may use the text to improve its products, and
+human reviewers may read it. The app says so before the user writes. Google does not allow
+the free tier for users in the European Economic Area, Switzerland and the United Kingdom,
+so the site shows a notice there instead, based on the browser's time zone.
 
 ## Tech stack
 

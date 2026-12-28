@@ -4,9 +4,11 @@ import { analyze, recommend } from './api/client'
 import type { Analysis, Answers, Recommendations, Seen } from './api/types'
 import { tr } from './locales/tr'
 import { QuestionsPage } from './pages/QuestionsPage'
+import { RegionPage } from './pages/RegionPage'
 import { ResultsPage } from './pages/ResultsPage'
 import { SupportPage } from './pages/SupportPage'
 import { WritePage } from './pages/WritePage'
+import { isRestrictedRegion } from './region'
 
 const NOTHING_SEEN: Seen = { film: [], music: [] }
 
@@ -51,6 +53,7 @@ export default function App() {
   }
 
   const screen = () => {
+    if (isRestrictedRegion()) return <RegionPage />
     if (analysis.data?.type === 'support' || recommendation.data?.type === 'support') {
       return <SupportPage onStartOver={startOver} />
     }
