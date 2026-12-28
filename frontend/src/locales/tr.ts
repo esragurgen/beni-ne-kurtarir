@@ -3,13 +3,14 @@ export const tr = {
   appName: 'Beni Ne Kurtarır?',
   write: {
     title: 'Bugün nasılsın?',
-    subtitle: 'Filtresiz yaz. Doğru kelimeleri aramana gerek yok.',
+    subtitle: 'İçinden geldiği gibi yaz. Doğru kelimeleri aramana gerek yok.',
     label: 'Nasıl hissediyorsun?',
     placeholder: 'Bugün…',
     submit: 'Anlat',
     loading: 'Yazdıkların okunuyor…',
-    notice:
-      'Bu bir terapi uygulaması değildir. Yazdığın metin analiz için bir yapay zekâ servisine gönderilir. Biz kaydetmiyoruz.',
+    privacy:
+      "Adını, iletişim bilgilerini ya da gizli kalmasını istediğin şeyleri yazma. Metnin analiz için Google'ın yapay zekâ servisi Gemini'ye gider. Google onu ürünlerini geliştirmek için kullanabilir, görevlendirdiği kişiler okuyabilir. Biz kaydetmiyoruz.",
+    notice: 'Bu bir terapi uygulaması değildir.',
   },
   questions: {
     medium: 'İzlemelik bir şey mi istersin, dinlemelik mi?',
@@ -65,6 +66,14 @@ export const tr = {
     social: 'Şiddet, ihmal ya da aile desteği için (7/24, ücretsiz)',
     socialLine: "ALO 183'ü ara",
     friend: 'Güvendiğin birine şimdi bir mesaj atmak da iyi bir başlangıç olabilir.',
+  },
+  region: {
+    title: 'Site bulunduğun bölgede kapalı',
+    message:
+      "Bu proje Gemini'nin ücretsiz sürümünü kullanıyor. Google bu sürümün Avrupa Ekonomik Alanı, İsviçre ve Birleşik Krallık'taki kullanıcılara sunulmasına izin vermiyor.",
+    messageInEnglish:
+      "This portfolio project uses the free tier of Google's Gemini API, which may not be offered to users in the European Economic Area, Switzerland or the United Kingdom. You can see how it works on GitHub.",
+    link: "Projeyi GitHub'da gör / See the project on GitHub",
   },
   slow: 'Sunucu uyanıyor olabilir, bu bir dakikayı bulabilir.',
   startOver: 'Farklı bir şey yaz',

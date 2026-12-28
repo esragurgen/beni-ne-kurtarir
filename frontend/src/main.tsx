@@ -4,8 +4,9 @@ import { createRoot } from 'react-dom/client'
 import { wakeUp } from './api/client'
 import App from './App'
 import './index.css'
+import { isRestrictedRegion } from './region'
 
-void wakeUp()
+if (!isRestrictedRegion()) void wakeUp()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

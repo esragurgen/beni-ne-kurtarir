@@ -27,6 +27,7 @@ export function WritePage({ text, onTextChange, onSubmit, loading, error }: Prop
       </div>
       <textarea
         aria-label={tr.write.label}
+        aria-describedby="privacy"
         placeholder={tr.write.placeholder}
         value={text}
         onChange={(event) => onTextChange(event.target.value)}
@@ -35,6 +36,9 @@ export function WritePage({ text, onTextChange, onSubmit, loading, error }: Prop
         rows={7}
         className="w-full resize-y rounded-2xl border border-haze bg-dusk p-5 text-lg leading-relaxed placeholder:text-sand/70"
       />
+      <p id="privacy" className="max-w-prose leading-relaxed text-sand">
+        {tr.write.privacy}
+      </p>
       <div className="flex flex-wrap items-center gap-5">
         <PrimaryButton type="submit" disabled={loading || !text.trim()}>
           {tr.write.submit}
