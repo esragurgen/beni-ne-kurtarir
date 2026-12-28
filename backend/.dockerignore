@@ -1,0 +1,6 @@
+# Only what the server needs goes into the image. Secrets are given at run time.
+*
+!app
+!pyproject.toml
+!uv.lock
+**/__pycache__
