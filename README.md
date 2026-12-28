@@ -4,6 +4,9 @@
 listen to. You write about your day in your own words. An LLM turns the text into a
 structured analysis, and the backend uses it to find real movies, shows and songs.
 
+**Live demo:** <https://beni-ne-kurtarir.onrender.com> (after a quiet period the first answer
+can take about a minute)
+
 > [!NOTE]
 > The interface is in Turkish. This is a personal portfolio project, not a therapy app.
 
@@ -183,7 +186,6 @@ frontend/
 
 ## Roadmap
 
-- A public deployment
 - Books, podcasts and games
 - English interface
 
