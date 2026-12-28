@@ -60,14 +60,17 @@ flowchart TD
   follow the rules are used.
 - **Providers sit behind interfaces.** `LLMProvider` and `ContentProvider` separate the
   pipeline from Gemini, TMDb and Deezer.
+- **Usage is limited.** Each visitor has a daily number of requests, and all visitors share
+  a daily number of LLM requests. When the shared limit is reached, recommendations that are
+  already in progress still work, without the LLM's choice.
 - **The API is stateless.** The client sends the analysis and the answers back, so the
-  server needs no session or database.
+  server needs no session or database. Only the daily limits are counted, in memory.
 
 ### Privacy
 
 The app does not store or log the user's text. The text is sent to the Gemini API once, for
 the analysis; later steps use only the analysis. Google's own terms apply to data sent to
-Gemini. API keys stay in the backend.
+Gemini. IP addresses are kept in memory until the next day to apply the daily limit. API keys stay in the backend.
 
 ## Tech stack
 
@@ -169,7 +172,7 @@ frontend/
 
 ## Roadmap
 
-- Request limits and a public deployment
+- A public deployment
 - Books, podcasts and games
 - English interface
 

@@ -42,5 +42,9 @@ class LLMProvider(Protocol):
         ...
 
 
+class LLMLimitError(LLMError):
+    """Raised when the app's own daily LLM limit is reached."""
+
+
 class LLMBlockedError(LLMError):
     """Raised when the provider refuses to answer, for example for safety reasons."""

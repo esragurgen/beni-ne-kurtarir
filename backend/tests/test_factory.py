@@ -6,6 +6,7 @@ from app.config import Settings
 from app.llm import factory
 from app.llm.factory import get_llm_provider
 from app.llm.gemini import GeminiProvider
+from app.llm.limited import LimitedLLM
 
 
 @pytest.fixture(autouse=True)
@@ -26,8 +27,9 @@ def fake_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 def test_provider_is_gemini_with_model_from_settings() -> None:
     provider = get_llm_provider()
 
-    assert isinstance(provider, GeminiProvider)
-    assert provider._model == "fake-model"
+    assert isinstance(provider, LimitedLLM)
+    assert isinstance(provider._llm, GeminiProvider)
+    assert provider._llm._model == "fake-model"
 
 
 def test_provider_is_created_once() -> None:

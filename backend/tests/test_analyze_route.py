@@ -3,6 +3,7 @@ from collections.abc import Iterator
 import pytest
 from fastapi.testclient import TestClient
 
+from app.api.limits import limit_person
 from app.llm.base import LLMBlockedError, LLMError
 from app.llm.factory import get_llm_provider
 from app.main import app
@@ -23,6 +24,7 @@ def clear_overrides() -> Iterator[None]:
 def client_with(llm: FakeLLM) -> TestClient:
     """Return a test client whose /analyze uses the fake LLM."""
     app.dependency_overrides[get_llm_provider] = lambda: llm
+    app.dependency_overrides[limit_person] = lambda: None
     return TestClient(app)
 
 

@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -18,6 +18,12 @@ class Settings(BaseSettings):
     gemini_api_key: SecretStr
     gemini_model: str
     tmdb_read_access_token: SecretStr
+
+    # Daily limits. A full use is one /analyze and at least one /recommend request.
+    daily_requests_per_person: int = Field(default=30, ge=1)
+    daily_llm_requests: int = Field(default=400, ge=1)  # for all visitors together
+    # How many of our own proxies are in front of the app; 0 means none.
+    trusted_proxies: int = Field(default=0, ge=0)
 
 
 @lru_cache

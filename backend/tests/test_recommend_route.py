@@ -5,6 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import main
+from app.api.limits import limit_person
 from app.api.recommend import get_content_providers
 from app.config import Settings
 from app.llm.factory import get_llm_provider
@@ -31,6 +32,7 @@ def make_client() -> TestClient:
     llm = FakeLLM(selection=Selection(picks=[2]))
     providers = {Category.FILM: FakeContentProvider([make_film(1), make_film(2)])}
     app.dependency_overrides[get_llm_provider] = lambda: llm
+    app.dependency_overrides[limit_person] = lambda: None
     app.dependency_overrides[get_content_providers] = lambda: providers
     return TestClient(app)
 

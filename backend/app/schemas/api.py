@@ -74,6 +74,12 @@ class ErrorResponse(BaseModel):
     detail: Literal["analysis_unavailable"]
 
 
+class LimitResponse(BaseModel):
+    """Answer when a daily limit is reached (HTTP 429)."""
+
+    detail: Literal["daily_limit"]
+
+
 # Each endpoint has two answers; the "type" field tells which one it is.
 AnalyzeResponse = Annotated[
     AnalysisResponse | SupportResponse, Field(discriminator="type")
