@@ -132,6 +132,12 @@ npm run dev
 
 Open <http://localhost:5173>. The Vite server forwards `/api` requests to the backend.
 
+## Deployment
+
+[`render.yaml`](render.yaml) describes the app for [Render](https://render.com/): the site as
+static files and the backend as a Docker container. Render asks for the API keys when the
+Blueprint is created.
+
 ## Tests and checks
 
 The tests use fakes and mocks, so they need no API keys and no network.

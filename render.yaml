@@ -1,0 +1,42 @@
+# Render Blueprint: the site as static files, the API as a Docker container.
+# See https://render.com/docs/blueprint-spec
+services:
+  - name: beni-ne-kurtarir-api
+    type: web
+    runtime: docker
+    plan: free
+    region: frankfurt
+    rootDir: backend
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      # Render asks for these values once; they are never in the repository.
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        sync: false
+      - key: TMDB_READ_ACCESS_TOKEN
+        sync: false
+      # Must match the proxies on Render; check it after the first deploy.
+      - key: TRUSTED_PROXIES
+        value: "1"
+
+  - name: beni-ne-kurtarir
+    type: web
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+    routes:
+      # The same job as the Vite and Nginx proxies: /api/analyze -> /analyze
+      - type: rewrite
+        source: /api/*
+        destination: https://beni-ne-kurtarir-api.onrender.com/*
+    headers:
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
