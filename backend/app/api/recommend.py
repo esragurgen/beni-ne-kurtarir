@@ -3,6 +3,7 @@ from typing import Annotated, cast
 
 from fastapi import APIRouter, Depends, Request
 
+from app.api.limits import LIMIT_RESPONSES, limit_person
 from app.llm.base import LLMProvider
 from app.llm.factory import get_llm_provider
 from app.pipeline.recommendation import run_recommendation
@@ -18,7 +19,9 @@ def get_content_providers(request: Request) -> Mapping[Category, ContentProvider
     return cast(Mapping[Category, ContentProvider], request.app.state.content_providers)
 
 
-@router.post("/recommend")
+@router.post(
+    "/recommend", dependencies=[Depends(limit_person)], responses=LIMIT_RESPONSES
+)
 async def recommend(
     body: RecommendRequest,
     llm: Annotated[LLMProvider, Depends(get_llm_provider)],

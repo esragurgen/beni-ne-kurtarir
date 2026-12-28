@@ -31,7 +31,7 @@ export function TextButton(props: ButtonHTMLAttributes<HTMLButtonElement>) {
 }
 
 /** Tells the user (and screen readers) about waiting and problems. */
-export function Status({ loading, error }: { loading: string | false; error: string | false }) {
+export function Status({ loading, error }: { loading: string | false; error: ReactNode }) {
   return (
     <div aria-live="polite" className="min-h-6">
       {loading && <p className="animate-pulse text-sand">{loading}</p>}

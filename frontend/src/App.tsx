@@ -70,7 +70,7 @@ export default function App() {
             }}
             onStartOver={startOver}
             loading={recommendation.isPending}
-            failed={recommendation.isError}
+            error={recommendation.error}
           />
         )
       }
@@ -81,7 +81,7 @@ export default function App() {
           onSubmit={(chosen) => getRecommendations(current, chosen)}
           onStartOver={startOver}
           loading={recommendation.isPending}
-          failed={recommendation.isError}
+          error={recommendation.error}
         />
       )
     }
@@ -91,7 +91,7 @@ export default function App() {
         onTextChange={setText}
         onSubmit={() => analysis.mutate(text)}
         loading={analysis.isPending}
-        failed={analysis.isError}
+        error={analysis.error}
       />
     )
   }

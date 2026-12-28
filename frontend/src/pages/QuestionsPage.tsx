@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import type { Answers, Category, FilmType } from '../api/types'
 import { ChoiceGroup, MultiChoiceGroup } from '../components/ChoiceGroup'
+import { RequestError } from '../components/RequestError'
 import { PrimaryButton, Status, TextButton, Title } from '../components/ui'
 import { tr } from '../locales/tr'
 
@@ -10,7 +11,7 @@ interface Props {
   onSubmit: (answers: Answers) => void
   onStartOver: () => void
   loading: boolean
-  failed: boolean
+  error: Error | null
 }
 
 // Anime and K-dramas are always foreign, so their origin is not asked.
@@ -28,7 +29,7 @@ function mediumOf({ categories }: Answers): Medium {
   return categories[0] === 'film' ? 'watch' : 'listen'
 }
 
-export function QuestionsPage({ summary, initial, onSubmit, onStartOver, loading, failed }: Props) {
+export function QuestionsPage({ summary, initial, onSubmit, onStartOver, loading, error }: Props) {
   const [medium, setMedium] = useState(initial && mediumOf(initial))
   const [direction, setDirection] = useState(initial?.direction ?? null)
   const [time, setTime] = useState(initial?.time ?? null)
@@ -127,7 +128,7 @@ export function QuestionsPage({ summary, initial, onSubmit, onStartOver, loading
         </PrimaryButton>
         <TextButton onClick={onStartOver}>{tr.startOver}</TextButton>
       </div>
-      <Status loading={loading && tr.questions.loading} error={failed && tr.errors.recommend} />
+      <Status loading={loading && tr.questions.loading} error={error && <RequestError error={error} message={tr.errors.recommend} />} />
     </form>
   )
 }

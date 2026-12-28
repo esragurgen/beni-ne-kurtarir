@@ -68,6 +68,7 @@ export const tr = {
   },
   startOver: 'Farklı bir şey yaz',
   errors: {
+    dailyLimit: 'Bugünlük kullanım sınırına ulaşıldı. Yarın yine bekleriz.',
     analyze: 'Şu an yazdıklarını okuyamadık. Birazdan tekrar dener misin?',
     recommend: 'Önerileri şu an getiremedik. Birazdan tekrar dener misin?',
   },

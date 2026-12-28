@@ -3,6 +3,7 @@ import type { Recommendations } from '../api/types'
 import tmdbLogo from '../assets/tmdb.svg'
 import { FilmCard } from '../components/FilmCard'
 import { MusicCard } from '../components/MusicCard'
+import { RequestError } from '../components/RequestError'
 import { PrimaryButton, Status, TextButton, Title } from '../components/ui'
 import { tr } from '../locales/tr'
 
@@ -14,7 +15,7 @@ interface Props {
   onChangeAnswers: () => void
   onStartOver: () => void
   loading: boolean
-  failed: boolean
+  error: Error | null
 }
 
 function Category({ title, empty, children }: { title: string; empty: string; children: ReactNode[] }) {
@@ -37,7 +38,7 @@ export function ResultsPage({
   onChangeAnswers,
   onStartOver,
   loading,
-  failed,
+  error,
 }: Props) {
   const empty = isRepeat ? tr.results.noneLeft : tr.results.emptyCategory
   const { film, music } = recommendations
@@ -65,7 +66,7 @@ export function ResultsPage({
             {tr.results.more}
           </PrimaryButton>
         )}
-        <Status loading={loading && tr.results.loadingMore} error={failed && tr.errors.recommend} />
+        <Status loading={loading && tr.results.loadingMore} error={error && <RequestError error={error} message={tr.errors.recommend} />} />
       </div>
       <div className="flex flex-wrap gap-6">
         <TextButton onClick={onChangeAnswers}>{tr.results.changeAnswers}</TextButton>

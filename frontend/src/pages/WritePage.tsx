@@ -1,4 +1,5 @@
 import type { FormEvent } from 'react'
+import { RequestError } from '../components/RequestError'
 import { PrimaryButton, Status, Title } from '../components/ui'
 import { tr } from '../locales/tr'
 
@@ -10,10 +11,10 @@ interface Props {
   onTextChange: (text: string) => void
   onSubmit: () => void
   loading: boolean
-  failed: boolean
+  error: Error | null
 }
 
-export function WritePage({ text, onTextChange, onSubmit, loading, failed }: Props) {
+export function WritePage({ text, onTextChange, onSubmit, loading, error }: Props) {
   const submit = (event: FormEvent) => {
     event.preventDefault()
     onSubmit()
@@ -38,7 +39,7 @@ export function WritePage({ text, onTextChange, onSubmit, loading, failed }: Pro
         <PrimaryButton type="submit" disabled={loading || !text.trim()}>
           {tr.write.submit}
         </PrimaryButton>
-        <Status loading={loading && tr.write.loading} error={failed && tr.errors.analyze} />
+        <Status loading={loading && tr.write.loading} error={error && <RequestError error={error} message={tr.errors.analyze} />} />
       </div>
       <p className="max-w-prose text-sm leading-relaxed text-sand">{tr.write.notice}</p>
     </form>
