@@ -66,6 +66,7 @@ export const tr = {
     socialLine: "ALO 183'ü ara",
     friend: 'Güvendiğin birine şimdi bir mesaj atmak da iyi bir başlangıç olabilir.',
   },
+  slow: 'Sunucu uyanıyor olabilir, bu bir dakikayı bulabilir.',
   startOver: 'Farklı bir şey yaz',
   errors: {
     dailyLimit: 'Bugünlük kullanım sınırına ulaşıldı. Yarın yine bekleriz.',

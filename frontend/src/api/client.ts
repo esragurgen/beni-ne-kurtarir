@@ -14,6 +14,9 @@ async function post<T>(path: string, body: unknown): Promise<T> {
   return (await response.json()) as T
 }
 
+/** Free hosting stops an idle backend. This starts it while the user is still writing. */
+export const wakeUp = () => fetch('/api/health').catch(() => undefined)
+
 export const analyze = (text: string) => post<AnalyzeResponse>('/analyze', { text })
 
 export const recommend = (request: { analysis: Analysis; answers: Answers; seen: Seen }) =>

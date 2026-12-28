@@ -1,4 +1,5 @@
-import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { tr } from '../locales/tr'
 
 /** Screen heading. Takes focus when it appears, so screen readers announce it. */
 export function Title({ children }: { children: ReactNode }) {
@@ -30,11 +31,24 @@ export function TextButton(props: ButtonHTMLAttributes<HTMLButtonElement>) {
   )
 }
 
+export const SLOW_AFTER_MS = 10_000
+
+/** Appears only after a while: most answers come before that. */
+function SlowNotice() {
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setVisible(true), SLOW_AFTER_MS)
+    return () => clearTimeout(timer)
+  }, [])
+  return visible && <p className="text-sm text-sand">{tr.slow}</p>
+}
+
 /** Tells the user (and screen readers) about waiting and problems. */
 export function Status({ loading, error }: { loading: string | false; error: ReactNode }) {
   return (
     <div aria-live="polite" className="min-h-6">
       {loading && <p className="animate-pulse text-sand">{loading}</p>}
+      {loading && <SlowNotice />}
       {error && <p className="text-amber">{error}</p>}
     </div>
   )
