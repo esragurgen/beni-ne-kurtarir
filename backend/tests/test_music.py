@@ -10,7 +10,12 @@ from app.providers import lrclib, music
 from app.providers.base import ContentProvider
 from app.providers.deezer import DeezerClient, DeezerError, create_http_client
 from app.providers.lrclib import LrclibClient
-from app.providers.music import MAX_CHECKED, MAX_SEEN_IN_PROMPT, MusicProvider
+from app.providers.music import (
+    BATCH_SIZE,
+    MAX_BATCHES,
+    MAX_SEEN_IN_PROMPT,
+    MusicProvider,
+)
 from app.rules.music import allowed_songs, allowed_tones, may_be_shown
 from app.schemas.analysis import Emotion, EmotionAnalysis, Need
 from app.schemas.answers import Direction, Origin, TimeBudget, UserAnswers
@@ -322,13 +327,35 @@ async def test_checked_songs_are_remembered(monkeypatch: pytest.MonkeyPatch) -> 
     assert list(provider._verdicts) == ["old 2", "Artist 3 - Song 3"]
 
 
-async def test_only_a_few_lyrics_are_read() -> None:
-    numbers = range(MAX_CHECKED + 3)
+async def test_checking_stops_when_enough_songs_fit() -> None:
+    numbers = range(BATCH_SIZE * 2)
+    llm = FakeLLM(songs=suggestions(*numbers), verdicts=verdicts(*[True] * 4))
+
+    songs = await search(make_provider(llm, [track(n) for n in numbers]))
+
+    assert len(songs) == 4
+    assert [len(batch) for batch in llm.lyrics] == [BATCH_SIZE]
+
+
+async def test_next_batch_is_checked_when_too_few_songs_fit() -> None:
+    numbers = range(BATCH_SIZE * (MAX_BATCHES + 1))
     llm = FakeLLM(songs=suggestions(*numbers), verdicts=verdicts(True))
 
-    await search(make_provider(llm, [track(n) for n in numbers]))
+    songs = await search(make_provider(llm, [track(n) for n in numbers]))
 
-    assert len(llm.lyrics[0]) == MAX_CHECKED
+    assert songs == ["Artist 0 - Song 0", f"Artist {BATCH_SIZE} - Song {BATCH_SIZE}"]
+    assert [len(batch) for batch in llm.lyrics] == [BATCH_SIZE] * MAX_BATCHES
+
+
+async def test_llm_is_told_which_songs_did_not_fit_before() -> None:
+    llm = FakeLLM(songs=suggestions(1, 2), verdicts=verdicts(True, False))
+    provider = make_provider(llm, [track(1), track(2)])
+
+    await search(provider)
+    await search(provider, ["old"])
+    await provider.search_candidates(make_analysis(), STAY)  # sad songs fit here
+
+    assert llm.seen_songs == [[], ["Artist 2 - Song 2", "old"], []]
 
 
 @pytest.mark.parametrize(
