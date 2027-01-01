@@ -11,6 +11,7 @@ class Category(StrEnum):
 
     FILM = "film"
     MUSIC = "music"
+    BOOK = "book"
 
 
 class Selection(BaseModel):

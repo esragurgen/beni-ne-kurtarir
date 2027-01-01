@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     gemini_api_key: SecretStr
     gemini_model: str
     tmdb_read_access_token: SecretStr
+    hardcover_api_token: SecretStr
+    google_books_api_key: SecretStr
 
     # Daily limits. A full use is one /analyze and at least one /recommend request.
     daily_requests_per_person: int = Field(default=30, ge=1)

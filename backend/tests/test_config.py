@@ -9,6 +9,8 @@ FAKE_ENV = {
     "GEMINI_API_KEY": "fake-gemini-key",
     "GEMINI_MODEL": "fake-model",
     "TMDB_READ_ACCESS_TOKEN": "fake-tmdb-token",
+    "HARDCOVER_API_TOKEN": "fake-hardcover-token",
+    "GOOGLE_BOOKS_API_KEY": "fake-google-key",
 }
 
 

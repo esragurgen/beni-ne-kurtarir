@@ -53,7 +53,32 @@ class MusicCandidate(Candidate):
     rank: int  # how much it is played on Deezer; higher is more
 
 
+class BookCandidate(Candidate):
+    """A book that exists on Hardcover."""
+
+    PROMPT_FIELDS: ClassVar[set[str]] = Candidate.PROMPT_FIELDS | {
+        "original_title",
+        "author",
+        "genres",
+        "moods",
+        "overview",
+    }
+
+    category: Literal["book"] = "book"
+    original_title: str
+    has_turkish_edition: bool  # then title is the published Turkish title
+    author: str
+    genres: list[str]  # as Hardcover's readers named them
+    moods: list[str]
+    overview: str
+    overview_in_english: bool = False  # True if there is no translation
+    overview_translated: bool = False  # True if the LLM translated it
+    source: Literal["hardcover", "google"]  # whose page the url is
+    # Readers' content warnings with their votes; only for our rules.
+    warnings: dict[str, int] = Field(default={}, exclude=True)
+
+
 # Every candidate type; add new categories here.
 AnyCandidate = Annotated[
-    FilmCandidate | MusicCandidate, Field(discriminator="category")
+    FilmCandidate | MusicCandidate | BookCandidate, Field(discriminator="category")
 ]

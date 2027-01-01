@@ -10,7 +10,7 @@ export type AnalyzeResponse =
   | { type: 'analysis'; analysis: Analysis }
   | { type: 'support' }
 
-export type Category = 'film' | 'music'
+export type Category = 'film' | 'music' | 'book'
 export type Direction = 'stay' | 'leave'
 export type TimeBudget = 'short' | 'medium' | 'evening'
 
@@ -21,7 +21,7 @@ export type TitleKind = 'movie' | 'tv'
 export interface Answers {
   direction: Direction
   categories: Category[]
-  /** Not asked when the user wants only music. */
+  /** Not asked when the user does not want to watch anything. */
   time?: TimeBudget
   // Filters: an empty list means "no preference".
   film_types: FilmType[]
@@ -56,17 +56,27 @@ export interface MusicItem extends Item {
   artist: string
 }
 
+export interface BookItem extends Item {
+  category: 'book'
+  author: string
+  /** True when the title is the published Turkish title. */
+  has_turkish_edition: boolean
+  overview: string
+  overview_in_english: boolean
+  overview_translated: boolean
+  /** Whose page the url is. */
+  source: 'google' | 'hardcover'
+}
+
 /** Only the categories the user wants. */
 export interface Recommendations {
   film?: FilmItem[]
   music?: MusicItem[]
+  book?: BookItem[]
 }
 
 /** Keys of the titles the user has already seen. */
-export interface Seen {
-  film: string[]
-  music: string[]
-}
+export type Seen = Record<Category, string[]>
 
 export type RecommendResponse =
   | { type: 'recommendations'; recommendations: Recommendations }

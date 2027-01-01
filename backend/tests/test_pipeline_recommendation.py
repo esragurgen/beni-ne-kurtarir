@@ -132,3 +132,11 @@ async def test_only_shown_titles_are_translated() -> None:
     assert first.category == "film"
     assert first.overview == "Konu"
     assert [len(texts) for texts in llm.to_translate] == [4]
+
+
+async def test_only_shown_titles_are_completed() -> None:
+    provider = FakeContentProvider(FILMS)
+
+    await recommend(FakeLLM(selection=picks(6, 1, 2, 3)), provider)
+
+    assert provider.completed == ["movie-6", "movie-1", "movie-2", "movie-3"]

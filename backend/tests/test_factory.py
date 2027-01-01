@@ -17,6 +17,8 @@ def fake_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         gemini_api_key="fake-gemini-key",
         gemini_model="fake-model",
         tmdb_read_access_token="fake-tmdb-token",
+        hardcover_api_token="fake-hardcover-token",
+        google_books_api_key="fake-google-key",
     )
     monkeypatch.setattr(factory, "get_settings", lambda: settings)
     get_llm_provider.cache_clear()

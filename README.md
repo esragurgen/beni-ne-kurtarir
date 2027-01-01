@@ -2,9 +2,9 @@
 
 [![CI](https://github.com/esragurgen/beni-ne-kurtarir/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/esragurgen/beni-ne-kurtarir/actions/workflows/ci.yml)
 
-*"What will save me?"* is a web app that turns how you feel into something to watch or
-listen to. You write about your day in your own words. An LLM turns the text into a
-structured analysis, and the backend uses it to find real movies, shows and songs.
+*"What will save me?"* is a web app that turns how you feel into something to watch,
+listen to or read. You write about your day in your own words. An LLM turns the text into a
+structured analysis, and the backend uses it to find real movies, shows, songs and books.
 
 **Live demo:** <https://beni-ne-kurtarir.onrender.com> (after a quiet period the first answer
 can take about a minute)
@@ -32,6 +32,8 @@ can take about a minute)
 - **Movies and shows:** movies, series, documentaries, TV shows, anime and K-dramas,
   filtered by available time and by Turkish or foreign origin.
 - **Music:** songs from hand-picked Deezer playlists, played inside the page.
+- **Books:** well-known books by genre, with their Turkish titles when there is a Turkish
+  edition.
 - **More suggestions:** new titles on request, without repeating the ones already shown.
 - **Crisis support:** if the text suggests that the user may be at risk, the app shows
   Turkish help lines instead of suggestions.
@@ -43,12 +45,15 @@ flowchart TD
     A[User's text] --> B[Gemini: structured analysis]
     B -->|possible risk| S[Support page with help lines]
     B --> Q[User's answers: stay or leave, time, filters]
-    Q --> R[Rules in code: excluded genres and themes, time limits]
+    Q --> R[Rules in code: what to leave out, time limits]
     R --> T[TMDb: movie and TV candidates]
     R --> D[Deezer: songs from playlists]
+    R --> H[Hardcover: most read books of a genre]
     T --> G[Gemini: picks from the numbered candidates]
+    H --> G
     G --> O[Up to 4 titles per category]
     D --> O
+    O -.-> C[Google Books: covers. Gemini: Turkish descriptions]
 ```
 
 ### Design decisions
@@ -57,14 +62,14 @@ flowchart TD
   The code does every search, and titles suggested by the LLM are checked on TMDb first.
 - **Business rules live in code, not in the prompt.** For example, a tired user who wants
   to leave the feeling gets no horror, thrillers or war films. This makes the rules testable.
-- **Sensitive themes are filtered.** Titles tagged on TMDb with suicide, self-harm or
-  eating disorders are left out for everyone; other heavy themes depend on the user's need
-  and on whether they want to leave the feeling.
+- **"Leave" filters, "stay" does not.** When the user wants to leave the feeling, dark
+  genres, sad playlists and titles that TMDb or Hardcover tags with themes such as suicide or
+  grief are left out. When they want to stay in it, nothing is left out.
 - **The app keeps working when a service fails.** If one content API is down, its category is
-  empty and the other one is still shown. If the LLM cannot pick, the best candidates that
+  empty and the others are still shown. If the LLM cannot pick, the best candidates that
   follow the rules are used.
 - **Providers sit behind interfaces.** `LLMProvider` and `ContentProvider` separate the
-  pipeline from Gemini, TMDb and Deezer.
+  pipeline from Gemini and the content APIs.
 - **Usage is limited.** Each visitor has a daily number of requests, and all visitors share
   a daily number of LLM requests. When the shared limit is reached, recommendations that are
   already in progress still work, without the LLM's choice.
@@ -91,13 +96,14 @@ so the site shows a notice there instead, based on the browser's time zone.
 | Quality | pytest, Ruff, mypy (strict), Vitest, Testing Library, ESLint |
 | CI/CD | GitHub Actions, Render |
 | Containers | Docker, Docker Compose, Nginx |
-| External APIs | Google Gemini, TMDb, Deezer |
+| External APIs | Google Gemini, TMDb, Deezer, Hardcover, Google Books |
 
 ## Getting started
 
 You need a [Gemini API key](https://aistudio.google.com/) with the name of a Gemini Flash
-model, and a [TMDb](https://www.themoviedb.org/settings/api) API Read Access Token. Deezer
-needs no key.
+model, a [TMDb](https://www.themoviedb.org/settings/api) API Read Access Token, a
+[Hardcover](https://hardcover.app/account/api) token with the `read:catalog` permission and a
+[Google Books](https://developers.google.com/books) API key. Deezer needs no key.
 
 ```bash
 git clone https://github.com/esragurgen/beni-ne-kurtarir.git
@@ -105,7 +111,7 @@ cd beni-ne-kurtarir
 cp backend/.env.example backend/.env
 ```
 
-Fill in the three values in `backend/.env`. Then run the app in one of these two ways.
+Fill in the five values in `backend/.env`. Then run the app in one of these two ways.
 
 ### With Docker
 
@@ -175,7 +181,7 @@ backend/
     api/        HTTP routes, no business logic
     pipeline/   the flow: analysis, candidates, selection, translation
     rules/      business rules and sensitive themes
-    providers/  TMDb and Deezer clients
+    providers/  TMDb, Deezer, Hardcover and Google Books clients
     llm/        LLM interface, Gemini implementation, prompts
     schemas/    Pydantic models
   scripts/      manual checks against the real APIs
@@ -190,7 +196,7 @@ frontend/
 
 ## Roadmap
 
-- Books, podcasts and games
+- Podcasts and games
 - English interface
 
 ## Credits
@@ -199,4 +205,5 @@ frontend/
 
 This product uses the TMDB API but is not endorsed or certified by TMDB. Movie and TV data
 and posters come from [TMDB](https://www.themoviedb.org/). Music comes from
-[Deezer](https://www.deezer.com/).
+[Deezer](https://www.deezer.com/). Book data comes from [Hardcover](https://hardcover.app/),
+book covers and links from [Google Books](https://books.google.com/).

@@ -13,11 +13,12 @@ export const tr = {
     notice: 'Bu bir terapi uygulaması değildir.',
   },
   questions: {
-    medium: 'İzlemelik bir şey mi istersin, dinlemelik mi?',
-    mediums: {
-      watch: 'İzlemelik alayım canım',
-      listen: 'Dinlemelik alayım',
-      both: 'İkisi de olur şekerim',
+    category: 'Ne alırsın?',
+    categoryHint: 'Birden fazla seçebilirsin.',
+    categories: {
+      film: 'İzlemelik alayım canım',
+      music: 'Dinlemelik alayım',
+      book: 'Okumalık olsun şekerim',
     },
     direction: 'Bu duyguda kalmak mı istiyorsun, içinden çıkmak mı?',
     directions: { stay: 'Biraz kalayım', leave: 'Çıkmak istiyorum' },
@@ -43,11 +44,17 @@ export const tr = {
   },
   results: {
     title: 'Bunlar iyi gelebilir',
-    categories: { film: 'İzle', music: 'Dinle' },
+    categories: { film: 'İzle', music: 'Dinle', book: 'Oku' },
     emptyCategory: 'Burada şu an uygun bir şey bulamadık.',
     overviewInEnglish: 'Konunun Türkçesi yok, İngilizcesi:',
     overviewTranslated: 'Konu yapay zekâ ile Türkçeye çevrildi.',
     noOverview: 'Bu yapımın konusu bulunamadı.',
+    noTurkishEdition: 'Türkçe baskısını bulamadık.',
+    bookInEnglish: 'Tanıtımın Türkçesi yok, İngilizcesi:',
+    bookTranslated: 'Tanıtım yapay zekâ ile Türkçeye çevrildi.',
+    noBookOverview: 'Bu kitabın tanıtımı bulunamadı.',
+    openGoogleBooks: "Google Kitaplar'da aç",
+    openHardcover: "Hardcover'da aç",
     openTmdb: "TMDB'de aç",
     openDeezer: "Deezer'da aç",
     play: 'Dinle',
@@ -85,5 +92,6 @@ export const tr = {
   credits: {
     tmdb: 'This product uses the TMDB API but is not endorsed or certified by TMDB.',
     deezer: 'Müzikler Deezer listelerinden gelir.',
+    books: "Kitap bilgileri Hardcover'dan, kapaklar ve bağlantılar Google Kitaplar'dan gelir.",
   },
 }
