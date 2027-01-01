@@ -1,8 +1,13 @@
+import asyncio
+import logging
+
 import httpx
 from pydantic import BaseModel, ValidationError
 
 from app.schemas.analysis import MusicMood
 from app.schemas.candidate import MusicCandidate
+
+logger = logging.getLogger(__name__)
 
 BASE_URL = "https://api.deezer.com"
 
@@ -13,24 +18,27 @@ REQUEST_TIMEOUT_SECONDS = 10
 MAX_TRACKS = 200
 
 # Hand-picked playlists, checked with: uv run python -m scripts.try_deezer
-MOOD_PLAYLIST_IDS: dict[MusicMood, int] = {
+MOOD_PLAYLIST_IDS: dict[MusicMood, tuple[int, ...]] = {
     # Made by Deezer's own editors
-    MusicMood.CALM: 1910344822,  # Relaxation
-    MusicMood.CALM_PIANO: 4590807924,  # Calm Piano
-    MusicMood.LOFI: 3338949242,  # chill lofi
-    MusicMood.SOFT_JAZZ: 1914526462,  # Chill Jazz
-    MusicMood.ACOUSTIC: 1904124402,  # Cozy Acoustic
-    MusicMood.NOSTALGIC: 1927928822,  # Mellow Days
-    MusicMood.DREAMY: 8825964962,  # daydream
-    MusicMood.MELANCHOLIC: 1911334042,  # sadness ++
-    MusicMood.ROMANTIC: 5163340024,  # romance <3
-    MusicMood.FEEL_GOOD: 4485213484,  # Feel Good Soul
-    MusicMood.ENERGETIC: 2113355604,  # Feel Good Dance
-    MusicMood.MOTIVATIONAL: 7421024704,  # Motivation Classics
+    MusicMood.CALM: (1910344822,),  # Relaxation
+    MusicMood.CALM_PIANO: (4590807924,),  # Calm Piano
+    MusicMood.LOFI: (3338949242,),  # chill lofi
+    MusicMood.SOFT_JAZZ: (1914526462,),  # Chill Jazz
+    MusicMood.ACOUSTIC: (1904124402,),  # Cozy Acoustic
+    MusicMood.NOSTALGIC: (1927928822,),  # Mellow Days
+    MusicMood.DREAMY: (8825964962,),  # daydream
+    MusicMood.MELANCHOLIC: (1911334042,),  # sadness ++
+    MusicMood.ROMANTIC: (5163340024,),  # romance <3
+    MusicMood.FEEL_GOOD: (4485213484,),  # Feel Good Soul
+    MusicMood.ENERGETIC: (2113355604,),  # Feel Good Dance
+    MusicMood.MOTIVATIONAL: (7421024704,),  # Motivation Classics
     # Made by Deezer users: the owner may change or delete them
-    MusicMood.TURKISH_POP: 1249073201,  # Pop Türkçe (Filtr Turkey)
-    MusicMood.TURKISH_ROCK: 1450482795,  # Türkçe Rock Şarkılar (Filtr Turkey)
-    MusicMood.TURKISH_ACOUSTIC: 8818090902,  # Türkçe Akustik & Sakin şarkılar
+    MusicMood.TURKISH_POP: (
+        10726924142,  # 90'lar Türkçe Pop (Hareketli)
+        8854243962,  # 2010'lar Türkçe Pop Hareketli
+    ),
+    MusicMood.TURKISH_ROCK: (1450482795,),  # Türkçe Rock Şarkılar (Filtr Turkey)
+    MusicMood.TURKISH_ACOUSTIC: (8818090902,),  # Türkçe Akustik & Sakin şarkılar
 }
 
 
@@ -83,8 +91,34 @@ class DeezerClient:
         self._http = http
 
     async def tracks(self, mood: MusicMood) -> list[MusicCandidate]:
-        """Return the playable, non-explicit tracks of the mood's playlist."""
-        path = f"/playlist/{MOOD_PLAYLIST_IDS[mood]}/tracks"
+        """Return the playable, non-explicit songs of the mood's playlists.
+
+        One playlist that cannot be read is skipped if the mood has another one.
+        """
+        results = await asyncio.gather(
+            *(self.playlist_tracks(number, mood) for number in MOOD_PLAYLIST_IDS[mood]),
+            return_exceptions=True,
+        )
+        songs: dict[str, MusicCandidate] = {}
+        errors: list[DeezerError] = []
+        for result in results:
+            if isinstance(result, DeezerError):
+                errors.append(result)
+            elif isinstance(result, BaseException):
+                raise result
+            else:
+                songs.update((song.key, song) for song in result)
+        if len(errors) == len(results):
+            raise errors[0]
+        for error in errors:
+            logger.warning("Deezer playlist skipped: %s", error)
+        return list(songs.values())
+
+    async def playlist_tracks(
+        self, playlist_id: int, mood: MusicMood
+    ) -> list[MusicCandidate]:
+        """Return the playable, non-explicit tracks of one playlist."""
+        path = f"/playlist/{playlist_id}/tracks"
         try:
             response = await self._http.get(path, params={"limit": MAX_TRACKS})
             response.raise_for_status()

@@ -1,4 +1,4 @@
-"""Check that every mood's Deezer playlist still exists and has enough songs.
+"""Check that every Deezer playlist still exists and has enough songs.
 
 Run from the backend folder (no key needed):
 
@@ -9,20 +9,25 @@ import asyncio
 import io
 import sys
 
-from app.providers.deezer import DeezerClient, DeezerError, create_http_client
+from app.providers.deezer import (
+    MOOD_PLAYLIST_IDS,
+    DeezerClient,
+    DeezerError,
+    create_http_client,
+)
 from app.schemas.analysis import MusicMood
 
 MIN_SONGS = 20
 
 
-async def check(client: DeezerClient, mood: MusicMood) -> str:
+async def check(client: DeezerClient, mood: MusicMood, playlist_id: int) -> str:
     try:
-        songs = await client.tracks(mood)
+        songs = await client.playlist_tracks(playlist_id, mood)
     except DeezerError as error:
-        return f"PROBLEM {mood}: {error}"
+        return f"PROBLEM {mood} ({playlist_id}): {error}"
     status = "OK     " if len(songs) >= MIN_SONGS else "PROBLEM"
     sample = "; ".join(f"{s.artist} - {s.title}" for s in songs[:3])
-    return f"{status} {mood}: {len(songs)} songs, e.g. {sample}"
+    return f"{status} {mood} ({playlist_id}): {len(songs)} songs, e.g. {sample}"
 
 
 async def main() -> None:
@@ -30,7 +35,12 @@ async def main() -> None:
         sys.stdout.reconfigure(encoding="utf-8")
     async with create_http_client() as http:
         client = DeezerClient(http)
-        for line in await asyncio.gather(*(check(client, m) for m in MusicMood)):
+        checks = [
+            check(client, mood, playlist_id)
+            for mood, playlist_ids in MOOD_PLAYLIST_IDS.items()
+            for playlist_id in playlist_ids
+        ]
+        for line in await asyncio.gather(*checks):
             print(line)
 
 

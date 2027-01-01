@@ -41,11 +41,17 @@ def track(id: int, artist: str = "", **changes: Any) -> dict[str, Any]:
 
 
 def make_client(playlists: dict[MusicMood, object]) -> DeezerClient:
-    """A Deezer that knows only these playlists; others answer like a deleted one."""
-    by_path = {
-        f"/playlist/{MOOD_PLAYLIST_IDS[mood]}/tracks": body
-        for mood, body in playlists.items()
-    }
+    """A Deezer that knows only the first playlist of these moods.
+
+    Others answer like a deleted one.
+    """
+    return make_client_by_id(
+        {MOOD_PLAYLIST_IDS[mood][0]: body for mood, body in playlists.items()}
+    )
+
+
+def make_client_by_id(playlists: dict[int, object]) -> DeezerClient:
+    by_path = {f"/playlist/{id}/tracks": body for id, body in playlists.items()}
     missing = {"error": {"type": "DataException", "message": "no data", "code": 800}}
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -75,7 +81,9 @@ def test_fallback_mood_is_allowed_for_every_need(need: Need) -> None:
 
 def test_every_mood_has_its_own_playlist() -> None:
     assert set(MOOD_PLAYLIST_IDS) == set(MusicMood)
-    assert len(set(MOOD_PLAYLIST_IDS.values())) == len(MusicMood)
+    ids = [id for playlist_ids in MOOD_PLAYLIST_IDS.values() for id in playlist_ids]
+    assert all(MOOD_PLAYLIST_IDS.values())
+    assert len(set(ids)) == len(ids)
 
 
 def with_origins(answers: UserAnswers, *origins: Origin) -> UserAnswers:
@@ -133,6 +141,29 @@ async def test_explicit_and_unplayable_tracks_are_dropped() -> None:
     client = make_client({MusicMood.CALM: {"data": tracks}})
 
     assert [s.deezer_id for s in await client.tracks(MusicMood.CALM)] == [3]
+
+
+async def test_playlists_of_one_mood_are_joined_without_repeats() -> None:
+    first, second = MOOD_PLAYLIST_IDS[MusicMood.TURKISH_POP]
+    client = make_client_by_id(
+        {first: {"data": [track(1), track(2)]}, second: {"data": [track(2), track(3)]}}
+    )
+
+    songs = await client.tracks(MusicMood.TURKISH_POP)
+
+    assert [song.deezer_id for song in songs] == [1, 2, 3]
+
+
+async def test_mood_works_with_one_deleted_playlist(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    _, second = MOOD_PLAYLIST_IDS[MusicMood.TURKISH_POP]
+    client = make_client_by_id({second: {"data": [track(3)]}})
+
+    songs = await client.tracks(MusicMood.TURKISH_POP)
+
+    assert [song.deezer_id for song in songs] == [3]
+    assert "Deezer playlist skipped" in caplog.text
 
 
 async def test_error_with_status_200_raises() -> None:
