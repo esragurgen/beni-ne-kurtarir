@@ -1,6 +1,6 @@
 from enum import StrEnum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 # How many titles the user sees in one category.
 MAX_PICKS = 4
@@ -14,10 +14,19 @@ class Category(StrEnum):
     BOOK = "book"
 
 
-class Selection(BaseModel):
-    """The LLM's choice for one category: candidate numbers, best one first."""
+class Pick(BaseModel):
+    """One candidate the LLM chose, by its number in the list we sent."""
 
-    picks: list[int] = Field(min_length=1, max_length=MAX_PICKS)
+    number: int
+    reason: str  # "Why this?" in Turkish; a missing one must not fail the choice
+
+
+class Selection(BaseModel):
+    """The LLM's choice for one category, best one first."""
+
+    model_config = ConfigDict(hide_input_in_errors=True)  # reasons mention feelings
+
+    picks: list[Pick] = Field(min_length=1, max_length=MAX_PICKS)
 
 
 class Translation(BaseModel):

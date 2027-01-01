@@ -15,8 +15,14 @@ from app.llm.limited import LimitedLLM
 from app.main import app
 from app.rules.limits import DailyLimit
 from app.schemas.api import LimitResponse
-from app.schemas.recommendation import Category, Selection
-from tests.fakes import ANALYSIS_DATA, FakeContentProvider, FakeLLM, make_film
+from app.schemas.recommendation import Category
+from tests.fakes import (
+    ANALYSIS_DATA,
+    FakeContentProvider,
+    FakeLLM,
+    make_film,
+    make_selection,
+)
 
 TEXT = {"text": "yorgunum"}
 RECOMMEND = {
@@ -47,7 +53,7 @@ def make_client(
     person: int = 100, llm_requests: int = 100
 ) -> tuple[TestClient, FakeLLM]:
     settings = make_settings()
-    fake = FakeLLM(selection=Selection(picks=[2]))
+    fake = FakeLLM(selection=make_selection(2))
     limit = DailyLimit(person)
     llm = LimitedLLM(fake, DailyLimit(llm_requests))
     providers = {Category.FILM: FakeContentProvider([make_film(1), make_film(2)])}

@@ -1,5 +1,6 @@
 import type { BookItem } from '../api/types'
 import { tr } from '../locales/tr'
+import { WhyThis } from './WhyThis'
 
 export function BookCard({ book }: { book: BookItem }) {
   const details = [book.author, book.year].filter(Boolean).join(', ')
@@ -11,6 +12,7 @@ export function BookCard({ book }: { book: BookItem }) {
       <div className="min-w-0">
         <h3 className="text-xl font-bold wrap-break-word">{book.title}</h3>
         <p className="text-sm text-sand">{details}</p>
+        <WhyThis reason={book.reason} />
         {!book.has_turkish_edition && <p className="mt-2 text-sm text-sand">{tr.results.noTurkishEdition}</p>}
         {book.overview_in_english && <p className="mt-2 text-sm text-sand">{tr.results.bookInEnglish}</p>}
         <p lang={book.overview_in_english ? 'en' : undefined} className="mt-2 leading-relaxed">

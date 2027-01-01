@@ -9,17 +9,17 @@ import { tr } from './locales/tr'
 const ANALYSIS = { summary: 'Yorucu bir gün olmuş.', need: 'comfort', risk_flag: false }
 const FILM = {
   category: 'film', key: 'movie-1', tmdb_id: 1, type: 'movie', title: 'Komşum Totoro', year: 1988,
-  overview: 'İki kardeş ve orman.', image_url: null, url: 'https://www.themoviedb.org/movie/1',
+  overview: 'İki kardeş ve orman.', reason: 'Yağmurda otobüs bekleyen dev bir orman ruhu var.', image_url: null, url: 'https://www.themoviedb.org/movie/1',
 }
 const SONG = {
   category: 'music', key: '7', deezer_id: 7, title: 'Gülümse', artist: 'Sezen Aksu', year: null,
-  image_url: null, url: 'https://www.deezer.com/track/7',
+  reason: null, image_url: null, url: 'https://www.deezer.com/track/7',
 }
 
 const BOOK = {
   category: 'book', key: '9', title: 'Otostopçunun Galaksi Rehberi', author: 'Douglas Adams', year: 1979,
   has_turkish_edition: true, overview: 'Havlunu unutma.', overview_in_english: false, overview_translated: true,
-  image_url: null, url: 'https://books.google.com/9', source: 'google',
+  reason: 'Dünya, yerine otoyol yapılacak diye yıkılıyor.', image_url: null, url: 'https://books.google.com/9', source: 'google',
 }
 
 const NO_FILTERS = { film_types: [], film_origins: [], anime_kinds: [], music_origins: [] }
@@ -74,6 +74,7 @@ test('goes from text to recommendations and sends the text only once', async () 
 
   expect(await screen.findByText('Komşum Totoro')).toBeInTheDocument()
   expect(screen.getByText('Sezen Aksu')).toBeInTheDocument()
+  expect(screen.getByText(FILM.reason)).toBeInTheDocument()
   const bodies = fetch.mock.calls.map(([, init]) => JSON.parse(String(init?.body)))
   expect(bodies).toEqual([
     { text: 'yorgunum' },
@@ -274,7 +275,7 @@ test('asks and shows only what is needed for music', async () => {
 
 test('asks no time for books and shows them with their source', async () => {
   const onHardcover = {
-    ...BOOK, key: '10', title: 'Shelf Life', has_turkish_edition: false, overview_translated: false,
+    ...BOOK, key: '10', reason: null, title: 'Shelf Life', has_turkish_edition: false, overview_translated: false,
     url: 'https://hardcover.app/books/10', source: 'hardcover',
   }
   const { fetch, user } = start(analyzed(), ok({ type: 'recommendations', recommendations: { book: [BOOK, onHardcover] } }))
@@ -288,6 +289,8 @@ test('asks no time for books and shows them with their source', async () => {
   expect(screen.getByRole('link', { name: tr.results.openGoogleBooks })).toHaveAttribute('href', BOOK.url)
   expect(screen.getByRole('link', { name: tr.results.openHardcover })).toHaveAttribute('href', onHardcover.url)
   expect(screen.getAllByText(tr.results.noTurkishEdition)).toHaveLength(1)
+  expect(screen.getByText(BOOK.reason)).toBeInTheDocument()
+  expect(screen.getAllByText(tr.results.why)).toHaveLength(1) // not without a reason
   expect(screen.getAllByText(tr.results.bookTranslated)).toHaveLength(1)
   expect(screen.getByRole('img', { name: 'Powered by Google' })).toBeInTheDocument()
   expect(JSON.parse(String(fetch.mock.lastCall?.[1]?.body)).answers).toEqual({

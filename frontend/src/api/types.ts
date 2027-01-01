@@ -37,6 +37,8 @@ interface Item {
   year: number | null
   image_url: string | null
   url: string
+  /** "Why this?"; never set for music. */
+  reason: string | null
 }
 
 export interface FilmItem extends Item {
