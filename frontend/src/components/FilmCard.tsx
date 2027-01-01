@@ -1,5 +1,6 @@
 import type { FilmItem } from '../api/types'
 import { tr } from '../locales/tr'
+import { WhyThis } from './WhyThis'
 
 export function FilmCard({ film }: { film: FilmItem }) {
   const details = [tr.questions.filmTypeOptions[film.type], film.year].filter(Boolean).join(', ')
@@ -11,6 +12,7 @@ export function FilmCard({ film }: { film: FilmItem }) {
       <div className="min-w-0">
         <h3 className="text-xl font-bold wrap-break-word">{film.title}</h3>
         <p className="text-sm text-sand">{details}</p>
+        <WhyThis reason={film.reason} />
         {film.overview_in_english && <p className="mt-2 text-sm text-sand">{tr.results.overviewInEnglish}</p>}
         <p lang={film.overview_in_english ? 'en' : undefined} className="mt-2 leading-relaxed">
           {film.overview || tr.results.noOverview}

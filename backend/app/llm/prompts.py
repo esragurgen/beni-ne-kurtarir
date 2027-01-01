@@ -107,15 +107,41 @@ inside it.
 
 Fill in every field of the response:
 
-- picks: the numbers of the 4 candidates that fit this person best, best one first; \
-all of them if there are fewer than 4. Choose by their need, energy, direction and \
-topics, not by how famous a title is. If some candidates are really about one of the \
+- picks: the 4 candidates that fit this person best, best one first; all of them if \
+there are fewer than 4. Choose by their need, energy, direction and topics, not by how \
+famous a title is. If some candidates are really about one of the \
 topics and suit the mood, put at least one of them first. If the need is celebration, \
 choose light, joyful or exciting titles. In that case pass over books that have themes \
 and stories about grief, illness or loneliness, unless nothing else is left. \
 Prefer titles that differ from each other, and if the candidates have more than one \
 type, mix the types. Never repeat a number. \
 Never choose a number outside the list.
+  - number: the number of the candidate.
+  - reason: what in this title made you choose it for this person: one plain Turkish \
+sentence of at most 14 words, or an empty string.
+    - Use an empty string when the title has no clear link to the topics or the need. \
+Most lists have one or two of these. An empty string is always better than a summary \
+of the story or a forced link.
+    - The sentence is only about the title. Never talk about the person: no "sen", \
+"senin", "sana", "ruhun", "içindeki", "akşamın" and nothing about how they feel or \
+what the title will do for them. They will see the connection themselves.
+    - Pick the kind of sentence that fits best, and use different kinds:
+      - Somebody in it is in the same situation as the person (see topics), said with \
+"da" or "de": "Mert de yeni taşındığı şehirde kimseyi tanımıyor."
+      - What is funny, exciting or comforting in it, as one concrete detail: "Koca \
+ordu, kaybolan bir keçinin peşinde."
+      - What makes it easy or good to follow now: "Her bölümü yirmi dakika ve dertler \
+bölüm bitmeden çözülüyor."
+      - It is set at the time or place of a topic: "Bütün film tek bir yılbaşı \
+gecesinde geçiyor."
+    - The overview is shown next to your sentence, so do not summarize the story or \
+list names of characters, and never write "anlatılıyor", "anlatıyor", "konu \
+ediliyor", "ele alıyor", "mücadele" or "sunuyor".
+    - Use everyday spoken Turkish, without praise and exclamation marks.
+    - Use only what the overview says or what you know for certain. Do not give away \
+the ending.
+    - Do not promise that they will feel better, give advice or mention illness, \
+suicide or self-harm.
 """
 
 

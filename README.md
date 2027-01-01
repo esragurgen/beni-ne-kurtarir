@@ -35,6 +35,8 @@ can take about a minute)
 - **Music:** songs from hand-picked Deezer playlists, played inside the page.
 - **Books:** well-known books by genre, with their Turkish titles when there is a Turkish
   edition.
+- **Why this?** A short sentence links a movie, show or book to what the user is going
+  through. It is left out when there is no real link.
 - **More suggestions:** new titles on request, without repeating the ones already shown.
 - **Crisis support:** if the text suggests that the user may be at risk, the app shows
   Turkish help lines instead of suggestions.

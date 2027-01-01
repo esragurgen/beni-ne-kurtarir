@@ -177,7 +177,7 @@ async def test_slow_answer_raises_error_without_retry(
 # --- select (shares request and error handling with analyze) ---
 
 ANSWERS = UserAnswers(direction=Direction.LEAVE, time=TimeBudget.SHORT)
-VALID_SELECTION = json.dumps({"picks": [1]})
+VALID_SELECTION = json.dumps({"picks": [{"number": 1, "reason": "Neden"}]})
 
 
 async def select(provider: GeminiProvider) -> Selection:
@@ -189,7 +189,7 @@ async def test_selection_is_returned() -> None:
 
     selection = await select(provider)
 
-    assert selection.picks == [1]
+    assert [pick.number for pick in selection.picks] == [1]
     assert generate.await_args is not None
     config = generate.await_args.kwargs["config"]
     assert config.system_instruction == SELECTION_SYSTEM_PROMPT

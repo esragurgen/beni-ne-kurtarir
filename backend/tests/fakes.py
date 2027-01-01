@@ -12,7 +12,7 @@ from app.schemas.candidate import (
     Candidate,
     FilmCandidate,
 )
-from app.schemas.recommendation import Selection, Translations
+from app.schemas.recommendation import Pick, Selection, Translations
 
 # A valid analysis as the LLM would send it (JSON-like data).
 ANALYSIS_DATA: dict[str, Any] = {
@@ -75,6 +75,11 @@ def make_book(number: int, **changes: Any) -> BookCandidate:
         url=f"https://hardcover.app/books/book-{number}",
         source="hardcover",
     ).model_copy(update=changes)
+
+
+def make_selection(*numbers: int) -> Selection:
+    picks = [Pick(number=number, reason=f"Neden {number}") for number in numbers]
+    return Selection(picks=picks)
 
 
 class FakeLLM:

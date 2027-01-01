@@ -21,6 +21,9 @@ from app.schemas.recommendation import (
 
 logger = logging.getLogger(__name__)
 
+# A longer reason means that the LLM ignored the instructions; it is not shown.
+MAX_REASON_LENGTH = 200
+
 
 async def run_recommendation(
     analysis: EmotionAnalysis,
@@ -87,18 +90,23 @@ async def _choose(
     if not chosen:
         logger.warning("Selection has no known candidate, using the first ones")
     # The LLM may choose fewer; the next best candidates follow the rules too.
-    return _first([*chosen, *(c for c in candidates if c not in chosen)])
+    # They have no reason.
+    keys = {candidate.key for candidate in chosen}
+    return _first([*chosen, *(c for c in candidates if c.key not in keys)])
 
 
 def _chosen(
     selection: Selection, candidates: Sequence[AnyCandidate]
 ) -> list[AnyCandidate]:
     """Match the picks to our candidates; unknown and repeated numbers are dropped."""
-    return [
-        candidates[number - 1]
-        for number in dict.fromkeys(selection.picks)
-        if 1 <= number <= len(candidates)
-    ]
+    chosen: dict[int, AnyCandidate] = {}
+    for pick in selection.picks:
+        if 1 <= pick.number <= len(candidates) and pick.number not in chosen:
+            reason = pick.reason.strip()
+            shown = reason if 0 < len(reason) <= MAX_REASON_LENGTH else None
+            candidate = candidates[pick.number - 1]
+            chosen[pick.number] = candidate.model_copy(update={"reason": shown})
+    return list(chosen.values())
 
 
 def _first(candidates: Sequence[AnyCandidate]) -> list[AnyCandidate]:

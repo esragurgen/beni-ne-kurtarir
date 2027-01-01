@@ -12,8 +12,14 @@ from app.llm.factory import get_llm_provider
 from app.main import app
 from app.providers.film import FilmProvider
 from app.schemas.api import MAX_SEEN
-from app.schemas.recommendation import Category, Selection
-from tests.fakes import ANALYSIS_DATA, FakeContentProvider, FakeLLM, make_film
+from app.schemas.recommendation import Category
+from tests.fakes import (
+    ANALYSIS_DATA,
+    FakeContentProvider,
+    FakeLLM,
+    make_film,
+    make_selection,
+)
 
 BODY: dict[str, Any] = {
     "analysis": ANALYSIS_DATA,
@@ -29,7 +35,7 @@ def clear_overrides() -> Iterator[None]:
 
 
 def make_client() -> TestClient:
-    llm = FakeLLM(selection=Selection(picks=[2]))
+    llm = FakeLLM(selection=make_selection(2))
     providers = {Category.FILM: FakeContentProvider([make_film(1), make_film(2)])}
     app.dependency_overrides[get_llm_provider] = lambda: llm
     app.dependency_overrides[limit_person] = lambda: None

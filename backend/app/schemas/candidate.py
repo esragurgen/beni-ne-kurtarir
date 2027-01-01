@@ -17,6 +17,7 @@ class Candidate(BaseModel):
     year: int | None
     image_url: str | None
     url: str  # page of the title on the source's website
+    reason: str | None = None  # "Why this?", written by the LLM that chose it
 
 
 class FilmCandidate(Candidate):

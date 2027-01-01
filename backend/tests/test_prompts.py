@@ -17,7 +17,7 @@ from app.schemas.analysis import (
     Topic,
 )
 from app.schemas.answers import Direction, TimeBudget, UserAnswers
-from app.schemas.recommendation import Selection
+from app.schemas.recommendation import Pick, Selection
 from tests.fakes import make_analysis, make_book, make_film
 
 ALL_FIELDS = [
@@ -59,7 +59,7 @@ def selection_data() -> dict[str, object]:
     return data
 
 
-@pytest.mark.parametrize("field", list(Selection.model_fields))
+@pytest.mark.parametrize("field", [*Selection.model_fields, *Pick.model_fields])
 def test_selection_prompt_explains_every_answer_field(field: str) -> None:
     assert f"{field}:" in SELECTION_SYSTEM_PROMPT
 

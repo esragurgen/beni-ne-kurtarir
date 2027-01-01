@@ -55,6 +55,7 @@ export const tr = {
     noBookOverview: 'Bu kitabın tanıtımı bulunamadı.',
     openGoogleBooks: "Google Kitaplar'da aç",
     openHardcover: "Hardcover'da aç",
+    why: 'Neden bu?',
     openTmdb: "TMDB'de aç",
     openDeezer: "Deezer'da aç",
     play: 'Dinle',
