@@ -1,7 +1,7 @@
 import asyncio
 import logging
 import time
-from collections.abc import Collection, Sequence
+from collections.abc import Callable, Collection, Sequence
 
 from app.llm.base import LLMError, LLMProvider
 from app.providers.deezer import DeezerClient, DeezerError, song_key
@@ -11,20 +11,25 @@ from app.rules.music import allowed_songs, allowed_tones, may_be_shown
 from app.schemas.analysis import EmotionAnalysis
 from app.schemas.answers import UserAnswers
 from app.schemas.candidate import AnyCandidate, MusicCandidate
-from app.schemas.recommendation import LyricsVerdict, SongSuggestion
+from app.schemas.recommendation import MAX_PICKS, LyricsVerdict, SongSuggestion
 
 logger = logging.getLogger(__name__)
 
-# Most songs whose lyrics are read; up to four of them are shown.
-MAX_CHECKED = 10
+# A suggestion and the song found for it on Deezer.
+type _Song = tuple[SongSuggestion, MusicCandidate]
+
+# Songs are checked in batches: while the LLM reads one, the lyrics of the next one are
+# requested. The rest is given up as soon as enough songs fit.
+BATCH_SIZE = 8
+MAX_BATCHES = 2
 MAX_LYRICS_LENGTH = 5000
 
-# Seen songs the LLM is told about; older ones are only left out by code.
-MAX_SEEN_IN_PROMPT = 40
+# Songs the LLM is told not to suggest; the others are only left out by code.
+MAX_SEEN_IN_PROMPT = 60
 
-# The user is waiting, so every step has its own limit.
+# The user is waiting, so every step has its own limit. The one for lyrics is per batch.
 SUGGESTION_TIMEOUT_SECONDS = 10
-LYRICS_TIMEOUT_SECONDS = 7
+LYRICS_TIMEOUT_SECONDS = 5
 CHECK_TIMEOUT_SECONDS = 10
 
 # Checked songs to remember until the app restarts.
@@ -65,25 +70,63 @@ class MusicProvider:
     ) -> list[MusicCandidate]:
         """Return songs whose lyrics suit the user, one per artist."""
         start = time.monotonic()
-        fitting: dict[str, tuple[int, MusicCandidate]] = {}  # by artist
-        tried = list(seen)
         tones = allowed_tones(analysis, answers)
-        for _ in range(MAX_ROUNDS):
-            suggestions = await self._suggest(analysis, answers, tried)
-            found = await asyncio.gather(*(self._find(song) for song in suggestions))
-            songs = _new(found, tried)
-            await self._check([s for s in songs if s[1].key not in self._verdicts])
+        fitting: dict[str, tuple[int, MusicCandidate]] = {}  # by artist
+
+        def keep_fitting(songs: Sequence[_Song]) -> bool:
+            """Keep the songs that suit the user; True if there are enough."""
             for _, song in songs:
                 verdict = self._verdicts.get(song.key)
                 if verdict and may_be_shown(verdict, tones, answers):
                     rank = tones.index(verdict.tone)
                     fitting.setdefault(song.artist, (rank, song))
+            return len(fitting) >= MAX_PICKS
+
+        # The LLM likes to suggest the same songs, also those that do not fit.
+        unfit = [
+            key
+            for key, verdict in self._verdicts.items()
+            if not may_be_shown(verdict, tones, answers)
+        ]
+        tried = [*unfit, *seen]
+        for _ in range(MAX_ROUNDS):
+            suggestions = await self._suggest(analysis, answers, tried)
+            found = await asyncio.gather(*(self._find(song) for song in suggestions))
+            songs = _new(found, tried)
+            if not keep_fitting(songs):
+                await self._check_in_batches(songs, keep_fitting)
             tried += [song_key(song.artist, song.title) for song in suggestions]
             late = time.monotonic() - start > LAST_ROUND_START_SECONDS
             if not suggestions or len(fitting) >= ENOUGH_SONGS or late:
                 break
         # sorted keeps the order of songs with the same tone.
         return [s for _, s in sorted(fitting.values(), key=lambda pair: pair[0])]
+
+    async def _check_in_batches(
+        self, songs: Sequence[_Song], enough: Callable[[Sequence[_Song]], bool]
+    ) -> None:
+        """Check the unknown songs until enough of them fit."""
+        unknown = [s for s in songs if s[1].key not in self._verdicts]
+        batches = [
+            unknown[i : i + BATCH_SIZE]
+            for i in range(0, min(len(unknown), BATCH_SIZE * MAX_BATCHES), BATCH_SIZE)
+        ]
+        turn = asyncio.Lock()  # one batch after the other, in order
+
+        async def check(batch: Sequence[_Song]) -> None:
+            async with turn:
+                lyrics = await self._with_lyrics(batch)
+            await self._check(lyrics)
+
+        checks = [asyncio.create_task(check(batch)) for batch in batches]
+        try:
+            for done in asyncio.as_completed(checks):
+                await done
+                if enough(unknown):
+                    return
+        finally:
+            for task in checks:
+                task.cancel()
 
     async def _suggest(
         self, analysis: EmotionAnalysis, answers: UserAnswers, tried: Sequence[str]
@@ -98,9 +141,7 @@ class MusicProvider:
             return []
         return allowed_songs(result.songs, answers)
 
-    async def _find(
-        self, song: SongSuggestion
-    ) -> tuple[SongSuggestion, MusicCandidate] | None:
+    async def _find(self, song: SongSuggestion) -> _Song | None:
         try:
             candidate = await self._deezer.find(song.artist, song.title)
         except DeezerError as error:
@@ -109,9 +150,9 @@ class MusicProvider:
         return (song, candidate) if candidate else None
 
     async def _with_lyrics(
-        self, songs: Sequence[tuple[SongSuggestion, MusicCandidate]]
+        self, songs: Sequence[_Song]
     ) -> list[tuple[MusicCandidate, str]]:
-        """The first songs that LRCLIB has, with their lyrics."""
+        """The songs that LRCLIB has, with their lyrics."""
         result: list[tuple[MusicCandidate, str]] = []
         try:
             async with asyncio.timeout(LYRICS_TIMEOUT_SECONDS):
@@ -121,18 +162,13 @@ class MusicProvider:
                     )
                     if lyrics:
                         result.append((candidate, lyrics[:MAX_LYRICS_LENGTH]))
-                    if len(result) == MAX_CHECKED:
-                        break
         except (LrclibError, TimeoutError) as error:
             # What was read so far is enough.
             logger.warning("Lyrics request skipped: %r", error)
         return result
 
-    async def _check(
-        self, songs: Sequence[tuple[SongSuggestion, MusicCandidate]]
-    ) -> None:
-        """Read the lyrics of the songs and remember the verdicts."""
-        checked = await self._with_lyrics(songs)
+    async def _check(self, checked: Sequence[tuple[MusicCandidate, str]]) -> None:
+        """Let the LLM read the lyrics and remember the verdicts."""
         if not checked:
             return
         try:
@@ -152,15 +188,13 @@ class MusicProvider:
         return chosen  # the candidates already have everything
 
 
-def _new(
-    found: Sequence[tuple[SongSuggestion, MusicCandidate] | None], tried: Sequence[str]
-) -> list[tuple[SongSuggestion, MusicCandidate]]:
+def _new(found: Sequence[_Song | None], tried: Sequence[str]) -> list[_Song]:
     """Songs that were not shown or checked before, one per artist.
 
     The LLM may write a song a little differently, so names are compared plainly.
     """
     tried_names = {plain(key) for key in tried}
-    by_artist: dict[str, tuple[SongSuggestion, MusicCandidate]] = {}
+    by_artist: dict[str, _Song] = {}
     for pair in found:
         if pair is not None and plain(pair[1].key) not in tried_names:
             by_artist.setdefault(pair[1].artist, pair)
