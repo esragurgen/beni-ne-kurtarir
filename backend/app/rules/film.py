@@ -31,6 +31,7 @@ EXCLUDED_BY_NEED: dict[Need, frozenset[FilmGenre]] = {
         {FilmGenre.CRIME, FilmGenre.THRILLER, FilmGenre.HORROR, FilmGenre.WAR}
     ),
     Need.LAUGHTER: frozenset({FilmGenre.HORROR, FilmGenre.WAR}),
+    Need.CELEBRATION: frozenset({FilmGenre.HORROR, FilmGenre.WAR}),
 }
 
 # Genres that keep the user in a dark feeling they want to leave.
@@ -50,6 +51,7 @@ FALLBACK_GENRE: dict[Need, FilmGenre] = {
     Need.CATHARSIS: FilmGenre.DRAMA,
     Need.CONNECTION: FilmGenre.DRAMA,
     Need.INSPIRATION: FilmGenre.DOCUMENTARY,
+    Need.CELEBRATION: FilmGenre.COMEDY,
 }
 
 MAX_EPISODE_MINUTES = 60  # "short": one episode

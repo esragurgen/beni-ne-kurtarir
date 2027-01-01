@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 
 from app.providers.base import ContentProvider
-from app.providers.book import MAX_CANDIDATES, MIN_CANDIDATES, BookProvider
+from app.providers.book import MAX_PER_GENRE, MIN_CANDIDATES, BookProvider
 from app.providers.google_books import GoogleBooksError, Volume
 from app.providers.hardcover import HardcoverError
 from app.schemas.analysis import BookGenre
@@ -82,12 +82,19 @@ async def test_books_without_a_turkish_edition_only_fill_the_list() -> None:
     assert len(await titles(enough)) == 5
 
 
-async def test_one_book_per_author_and_a_limited_list() -> None:
+async def test_one_book_per_author() -> None:
     same = [make_book(n, author="Same") for n in range(1, 4)]
-    many = [make_book(n) for n in range(10, 60)]
 
     assert len(await titles(make_provider(humor=same, fantasy=[]))) == 1
-    assert len(await titles(make_provider(humor=many, fantasy=[]))) == MAX_CANDIDATES
+
+
+async def test_a_genre_offers_a_few_books_that_change() -> None:
+    provider = make_provider(humor=[make_book(n) for n in range(10)], fantasy=[])
+
+    first, second = await titles(provider), await titles(provider)
+
+    assert len(first) == len(second) == MAX_PER_GENRE
+    assert set(first) != set(second)
 
 
 async def test_seen_books_are_left_out() -> None:
@@ -102,7 +109,7 @@ async def test_dark_books_are_left_out_only_when_leaving() -> None:
     books = [
         make_book(1),
         make_book(2, genres=["Humor", "Horror"]),
-        make_book(3, warnings={"suicide": 1}),
+        make_book(3, themes=["suicide"]),
     ]
     provider = make_provider(humor=books, fantasy=[])
 

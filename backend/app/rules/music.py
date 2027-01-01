@@ -22,6 +22,7 @@ FALLBACK_MOOD: dict[Need, MusicMood] = {
     Need.CATHARSIS: MusicMood.CALM_PIANO,
     Need.CONNECTION: MusicMood.ACOUSTIC,
     Need.INSPIRATION: MusicMood.DREAMY,
+    Need.CELEBRATION: MusicMood.FEEL_GOOD,
 }
 
 

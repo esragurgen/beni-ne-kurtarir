@@ -5,15 +5,22 @@ import httpx
 import pytest
 
 from app.providers.base import ContentProvider
-from app.providers.film import MAX_CANDIDATES, MAX_PAGE, MIN_GENRE_RESULTS, FilmProvider
+from app.providers.film import (
+    MAX_CANDIDATES,
+    MAX_PAGE,
+    MAX_TOPIC_RESULTS,
+    MIN_GENRE_RESULTS,
+    FilmProvider,
+)
 from app.providers.tmdb import (
     PAGE_SIZE,
     THEME_KEYWORD_IDS,
+    TOPIC_KEYWORD_IDS,
     TMDbClient,
     create_http_client,
 )
 from app.rules.film import MAX_EPISODE_MINUTES, MAX_MOVIE_MINUTES
-from app.schemas.analysis import EmotionAnalysis
+from app.schemas.analysis import EmotionAnalysis, Topic
 from app.schemas.answers import Direction, TimeBudget, UserAnswers
 from tests.fakes import ANALYSIS_DATA, make_analysis
 
@@ -579,3 +586,56 @@ async def test_next_page_is_read_when_everything_was_seen(
     # Our fake sends the same titles for every page, so it stops at the limit.
     pages = tmdb.params("/discover/movie", "page")
     assert pages == ["1", "1", *(str(p) for p in range(2, MAX_PAGE + 1))]
+
+
+# --- topics ---
+
+
+def about(*topics: str) -> EmotionAnalysis:
+    data = ANALYSIS_DATA | {"topics": topics}
+    return EmotionAnalysis.model_validate(data)
+
+
+async def test_topics_are_searched_together_with_the_first_genre() -> None:
+    tmdb = FakeTMDb()
+
+    await make_provider(tmdb).search_candidates(about("new_year"), LEAVE)
+
+    [params] = [
+        p for path, p in tmdb.discovers if "with_keywords" in p and "movie" in path
+    ]
+    assert params["with_keywords"] == "613|252123"
+    assert params["with_genres"] == "35"
+    assert "27" in params["without_genres"].split(",")  # the same rules apply
+    assert params["without_keywords"]
+
+
+async def test_without_topics_there_is_no_keyword_search() -> None:
+    tmdb = FakeTMDb()
+
+    await make_provider(tmdb).search_candidates(make_analysis(), ANSWERS)
+
+    assert not [p for _, p in tmdb.discovers if "with_keywords" in p]
+
+
+async def test_topic_titles_come_before_genre_titles_but_do_not_fill_the_list() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        by_topic = "with_keywords" in request.url.params
+        if request.url.path != "/3/discover/movie":
+            return httpx.Response(200, json={"results": []})
+        name, start = ("Topic", 100) if by_topic else ("Genre", 200)
+        found = [movie(start + n, f"{name} {n}", 2000) for n in range(20)]
+        return httpx.Response(200, json={"results": found})
+
+    http = create_http_client("fake-token", transport=httpx.MockTransport(handler))
+    found = await FilmProvider(TMDbClient(http)).search_candidates(
+        about("family"), ANSWERS
+    )
+
+    names = [c.title.split()[0] for c in found]
+    topic = ["Topic"] * MAX_TOPIC_RESULTS
+    assert names == topic + ["Genre"] * (MAX_CANDIDATES - MAX_TOPIC_RESULTS)
+
+
+def test_every_topic_has_keywords() -> None:
+    assert set(TOPIC_KEYWORD_IDS) == set(Topic)

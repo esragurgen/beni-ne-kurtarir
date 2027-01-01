@@ -9,6 +9,7 @@ from app.providers.tmdb import (
     NOT_TV_SHOW_GENRE_IDS,
     PAGE_SIZE,
     THEME_KEYWORD_IDS,
+    TOPIC_KEYWORD_IDS,
     TV_SHOW_GENRE_IDS,
     TYPE_GENRE_IDS,
     TYPE_LANGUAGES,
@@ -23,6 +24,7 @@ from app.schemas.analysis import (
     FilmGenre,
     TitleKind,
     TitleSuggestion,
+    Topic,
 )
 from app.schemas.answers import FilmType, Origin, UserAnswers
 from app.schemas.candidate import AnyCandidate, FilmCandidate
@@ -33,6 +35,10 @@ MAX_CANDIDATES = 16  # the LLM chooses from these
 
 # When a search finds fewer new titles, it is repeated with fewer genres.
 MIN_GENRE_RESULTS = 5
+
+# Titles about the user's topics. The rest of the list is left for the genres, because
+# a topic says nothing about the mood.
+MAX_TOPIC_RESULTS = 4
 
 # Last page to read when the user has already seen the titles before it.
 MAX_PAGE = 5
@@ -45,6 +51,7 @@ TURKISH_DOCUMENTARY_QUALITY = Quality(min_votes=5, min_rating=6)
 TURKISH_TV_SHOW_QUALITY = Quality(min_votes=2, min_rating=6)
 TV_SHOW_QUALITY = Quality(min_votes=50, min_rating=6.5)
 SPECIAL_TYPE_QUALITY = Quality(min_votes=200, min_rating=7)
+TOPIC_QUALITY = Quality(min_votes=300, min_rating=6.3)
 
 
 class FilmProvider:
@@ -61,7 +68,7 @@ class FilmProvider:
         answers: UserAnswers,
         seen: Collection[str] = (),
     ) -> list[FilmCandidate]:
-        """Return verified LLM suggestions first, then titles found by genre.
+        """Return verified LLM suggestions first, then titles by topic and by genre.
 
         Every candidate follows the rules for this user (see app.rules.film).
         All TMDb requests run at the same time. A failed request is skipped,
@@ -73,13 +80,19 @@ class FilmProvider:
             for t in analysis.film.titles
             if t.kind in rules.kinds
         ]
-        found, discovered = await asyncio.gather(
+        topics = analysis.topics
+        found, about_topics, discovered = await asyncio.gather(
             asyncio.gather(*suggestions),
+            asyncio.gather(
+                *(self._discover_topics(s, rules, topics) for s in rules.searches)
+            ),
             asyncio.gather(*(self._discover(s, rules, seen) for s in rules.searches)),
         )
 
         verified = [candidate for candidate in found if candidate is not None]
         # Searches take turns so one of the user's choices does not fill the list.
+        by_topic = [c for c in chain(*zip_longest(*about_topics)) if c]
+        by_topic = [c for c in by_topic if c.key not in seen][:MAX_TOPIC_RESULTS]
         by_genre = [c for c in chain(*zip_longest(*discovered)) if c]
         # Discovered titles already follow the rules, but the LLM's suggestions
         # are only checked here.
@@ -88,7 +101,7 @@ class FilmProvider:
         }
         allowed = [
             c
-            for c in verified + by_genre
+            for c in verified + by_topic + by_genre
             if c.key not in seen
             and not banned[c.kind] & set(c.genre_ids)
             and any(_fits(c, search) for search in rules.searches)
@@ -120,6 +133,29 @@ class FilmProvider:
             return None
         return candidate
 
+    async def _discover_topics(
+        self, search: FilmSearch, rules: FilmRules, topics: Sequence[Topic]
+    ) -> list[FilmCandidate]:
+        """Find titles about the user's topics that also have the first genre."""
+        keyword_ids = [i for topic in topics for i in TOPIC_KEYWORD_IDS[topic]]
+        steps = _genre_steps(search, rules)
+        if not keyword_ids or not steps or search.type is FilmType.TV_SHOW:
+            return []  # talk shows and contests have no such keywords
+        # The second step has only the first genre; with more, little is left.
+        titles = await _skip_errors(
+            self._tmdb.discover(
+                steps[min(1, len(steps) - 1)],
+                search.kind,
+                without_genre_ids=_without_genres(search, rules),
+                with_keyword_ids=keyword_ids,
+                without_keyword_ids=sorted(_keyword_ids(rules.excluded_themes)),
+                max_runtime=_max_runtime(rules, search.kind),
+                original_language=_language(search),
+                quality=min(_quality(search), TOPIC_QUALITY),
+            )
+        )
+        return [c for c in titles or [] if _fits(c, search)]
+
     async def _discover(
         self, search: FilmSearch, rules: FilmRules, seen: Collection[str]
     ) -> list[FilmCandidate]:
@@ -127,12 +163,6 @@ class FilmProvider:
 
         If there are too few, continue with fewer genres, then with more pages.
         """
-        without_genres = set(_tmdb_ids(rules.excluded_genres, search.kind))
-        if search.type in (FilmType.MOVIE, FilmType.SERIES):
-            without_genres.add(TYPE_GENRE_IDS[FilmType.DOCUMENTARY])
-        if search.type is FilmType.TV_SHOW:
-            without_genres.update(NOT_TV_SHOW_GENRE_IDS)
-
         found: list[FilmCandidate] = []
         steps = _genre_steps(search, rules)
         requests = [(genre_ids, 1) for genre_ids in steps]
@@ -142,8 +172,7 @@ class FilmProvider:
                 self._tmdb.discover(
                     genre_ids,
                     search.kind,
-                    # Sorted, so the same rules always make the same URL.
-                    without_genre_ids=sorted(without_genres),
+                    without_genre_ids=_without_genres(search, rules),
                     without_keyword_ids=sorted(_keyword_ids(rules.excluded_themes)),
                     max_runtime=_max_runtime(rules, search.kind),
                     original_language=_language(search),
@@ -160,6 +189,16 @@ class FilmProvider:
             if len(found) >= MIN_GENRE_RESULTS or is_last_page:
                 break
         return found
+
+
+def _without_genres(search: FilmSearch, rules: FilmRules) -> list[int]:
+    """TMDb ids to leave out, sorted so the same rules always make the same URL."""
+    without = set(_tmdb_ids(rules.excluded_genres, search.kind))
+    if search.type in (FilmType.MOVIE, FilmType.SERIES):
+        without.add(TYPE_GENRE_IDS[FilmType.DOCUMENTARY])
+    if search.type is FilmType.TV_SHOW:
+        without.update(NOT_TV_SHOW_GENRE_IDS)
+    return sorted(without)
 
 
 def _fits(candidate: FilmCandidate, search: FilmSearch) -> bool:

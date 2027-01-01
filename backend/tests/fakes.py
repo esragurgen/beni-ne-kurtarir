@@ -21,6 +21,7 @@ ANALYSIS_DATA: dict[str, Any] = {
     "intensity": 7,
     "energy": "low",
     "need": "comfort",
+    "topics": [],
     "summary": "Zor bir gün geçirmişsin.",
     "risk_flag": False,
     "film": {

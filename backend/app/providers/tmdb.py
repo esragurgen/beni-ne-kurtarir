@@ -5,7 +5,7 @@ import httpx
 from pydantic import BaseModel, ValidationError
 
 from app.rules.sensitive import SensitiveTheme
-from app.schemas.analysis import FilmGenre, TitleKind
+from app.schemas.analysis import FilmGenre, TitleKind, Topic
 from app.schemas.answers import FilmType
 from app.schemas.candidate import FilmCandidate
 
@@ -165,6 +165,29 @@ class TitleDetails(NamedTuple):
 
     keyword_ids: frozenset[int]
     runtime: int | None  # minutes; for TV the length of an episode; None if unknown
+
+
+# TMDb keywords of each topic. They are broad ("new year's eve" is also in The
+# Godfather Part II), so they are only searched together with a genre.
+TOPIC_KEYWORD_IDS: dict[Topic, tuple[int, ...]] = {
+    Topic.NEW_YEAR: (613, 252123),  # new year's eve, new year
+    # new beginning, starting over, fresh start, second chance, new life,
+    # self-discovery
+    Topic.NEW_BEGINNING: (253309, 208476, 230574, 34004, 224472, 2796),
+    Topic.SPECIAL_DAY: (33648, 286407, 1421, 13027),  # celebration, party, ...
+    Topic.SUCCESS: (240, 3734, 3836),  # underdog, ambition, success
+    Topic.FALLING_IN_LOVE: (13072, 1605),  # falling in love, new love
+    Topic.BREAKUP: (14602, 34265, 15160, 1594),  # breakup, heartbreak, divorce, ex
+    # workplace, office, workaholic, burnout, quitting a job
+    Topic.WORK: (6282, 1438, 1022, 167506, 179173),
+    # exam, university, college, student, graduation
+    Topic.SCHOOL: (2866, 13160, 3616, 285902, 3687),
+    Topic.FRIENDSHIP: (6054, 12392),  # friendship, best friend
+    Topic.FAMILY: (10235, 970),  # family relationships, parent child relationship
+    Topic.TRAVEL: (7312, 9935, 189092, 6876),  # road trip, travel, journey, vacation
+    Topic.HOMESICKNESS: (1007, 2356, 155808),  # homesickness, immigrant, hometown
+    Topic.MONEY: (156052, 198673, 12987),  # unemployment, unemployed, poverty
+}
 
 
 # --- TMDb answer shapes (only the fields we use) ---
@@ -335,6 +358,7 @@ class TMDbClient:
         genre_ids: list[int],
         kind: TitleKind,
         without_genre_ids: list[int] | None = None,
+        with_keyword_ids: list[int] | None = None,
         without_keyword_ids: list[int] | None = None,
         max_runtime: int | None = None,
         original_language: str | None = None,
@@ -349,7 +373,8 @@ class TMDbClient:
         original_language is what the title was made in; language is only for the
         answer's texts.
 
-        Titles with any of without_genre_ids or without_keyword_ids are left
+        With with_keyword_ids, a title must have at least one of them. Titles with
+        any of without_genre_ids or without_keyword_ids are left
         out. max_runtime is in minutes; for TV it limits the length of an episode.
         """
         params = {
@@ -367,6 +392,8 @@ class TMDbClient:
             params["with_original_language"] = original_language
         if without_genre_ids:
             params["without_genres"] = _join(without_genre_ids)  # any of them
+        if with_keyword_ids:
+            params["with_keywords"] = "|".join(str(i) for i in with_keyword_ids)
         if without_keyword_ids:
             params["without_keywords"] = _join(without_keyword_ids)  # any of them
         if max_runtime is not None:

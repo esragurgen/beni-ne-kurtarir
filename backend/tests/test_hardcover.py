@@ -12,7 +12,6 @@ from app.providers.hardcover import (
     HardcoverClient,
     HardcoverError,
     create_http_client,
-    has_theme,
 )
 from app.rules.sensitive import SensitiveTheme
 from app.schemas.analysis import BookGenre
@@ -126,6 +125,15 @@ async def test_long_description_is_cut_after_a_sentence() -> None:
     assert overview.endswith("A good one.")
 
 
+async def test_links_are_removed_from_the_description() -> None:
+    text = "A funny book. --\nhttps://example.com/book/978/ Read <i>it</i>."
+    client = make_client(FakeHardcover(book(1, description=text)))
+
+    found = await client.popular_books(BookGenre.HUMOR)
+
+    assert found[0].overview == "A funny book. Read it ."
+
+
 async def test_genre_is_read_again_only_after_a_day() -> None:
     fake, clock = FakeHardcover(book(1)), Clock()
     client = make_client(fake, clock)
@@ -208,5 +216,4 @@ async def test_themes_come_from_the_content_warnings(
 
     [found] = await client.popular_books(BookGenre.HUMOR)
 
-    assert has_theme(found, theme) is expected
-    assert "warnings" not in found.model_dump()  # only for our rules
+    assert (theme in found.themes) is expected

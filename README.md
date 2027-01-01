@@ -27,7 +27,8 @@ can take about a minute)
 
 ## Features
 
-- **Free text in, structured analysis out:** emotion, energy, need and fitting genres.
+- **Free text in, structured analysis out:** emotion, energy, need, topics (for example the
+  new year, a breakup or work) and fitting genres.
 - **Stay or leave:** the user decides whether to stay in the feeling or get out of it.
 - **Movies and shows:** movies, series, documentaries, TV shows, anime and K-dramas,
   filtered by available time and by Turkish or foreign origin.

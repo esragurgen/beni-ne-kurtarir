@@ -1,6 +1,6 @@
-"""Check FILM_GENRE_IDS and THEME_KEYWORD_IDS against the real TMDb API.
+"""Check our genre, theme and topic ids against the real TMDb API.
 
-Prints the genre lists and the name of every sensitive-theme keyword, so a
+Prints the genre lists and the name of every theme and topic keyword, so a
 keyword that TMDb renamed or removed is easy to see.
 
 Run from the backend folder:
@@ -18,6 +18,7 @@ from app.config import get_settings
 from app.providers.tmdb import (
     FILM_GENRE_IDS,
     THEME_KEYWORD_IDS,
+    TOPIC_KEYWORD_IDS,
     Genre,
     TMDbClient,
     TMDbError,
@@ -47,9 +48,9 @@ def check_mapping(movie: list[Genre], tv: list[Genre]) -> None:
 
 
 async def check_keywords(client: TMDbClient) -> None:
-    """Print the name of every THEME_KEYWORD_IDS keyword, or why it failed."""
-    print("--- Theme keywords")
-    for theme, ids in THEME_KEYWORD_IDS.items():
+    """Print the name of every theme and topic keyword, or why it failed."""
+    print("--- Theme and topic keywords")
+    for theme, ids in [*THEME_KEYWORD_IDS.items(), *TOPIC_KEYWORD_IDS.items()]:
         keyword_ids = sorted(ids)
         found = await asyncio.gather(
             *(client.keyword(i) for i in keyword_ids), return_exceptions=True
