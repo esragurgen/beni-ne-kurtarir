@@ -21,6 +21,7 @@ FALLBACK_GENRE: dict[Need, BookGenre] = {
     Need.CATHARSIS: BookGenre.LITERARY_FICTION,
     Need.CONNECTION: BookGenre.LITERARY_FICTION,
     Need.INSPIRATION: BookGenre.PHILOSOPHY,
+    Need.CELEBRATION: BookGenre.ADVENTURE,
 }
 
 

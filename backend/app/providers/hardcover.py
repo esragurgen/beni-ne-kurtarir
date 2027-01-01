@@ -272,10 +272,18 @@ class HardcoverClient:
         return answer.data
 
 
-def has_theme(book: BookCandidate, theme: SensitiveTheme) -> bool:
-    """Whether readers warn about the theme. Many books have no warnings at all."""
-    votes = sum(book.warnings.get(name, 0) for name in THEME_WARNINGS[theme])
-    return votes >= (1 if theme in SEVERE_THEMES else MIN_THEME_VOTES)
+def _themes(book: _Book) -> list[str]:
+    """Heavy themes that readers warn about. Many books have no warnings at all."""
+    warnings = {
+        tag.tag.lower(): tag.count
+        for tag in book.cached_tags.get("Content Warning", [])
+    }
+    themes: list[str] = []
+    for theme, names in THEME_WARNINGS.items():
+        votes = sum(warnings.get(name, 0) for name in names)
+        if votes >= (1 if theme in SEVERE_THEMES else MIN_THEME_VOTES):
+            themes.append(theme)
+    return themes
 
 
 def _has_genre(book: _Book, tag: str) -> bool:
@@ -307,10 +315,7 @@ def _candidate(book: _Book) -> BookCandidate:
         image_url=None,  # covers come from Google Books
         url=f"{WEBSITE_URL}/{book.slug}",
         source="hardcover",
-        warnings={
-            tag.tag.lower(): tag.count
-            for tag in book.cached_tags.get("Content Warning", [])
-        },
+        themes=_themes(book),
     )
 
 
@@ -328,7 +333,8 @@ def _top_tags(book: _Book, category: str) -> list[str]:
 
 def _shorten(text: str) -> str:
     """Cut a long description after a sentence: it is translated and shown."""
-    text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", text)).strip()
+    text = re.sub(r"<[^>]+>|(--\s*)?https?://\S+", " ", text)  # tags and links
+    text = re.sub(r"\s+", " ", text).strip()
     if len(text) <= MAX_OVERVIEW_LENGTH:
         return text
     cut = text[:MAX_OVERVIEW_LENGTH]

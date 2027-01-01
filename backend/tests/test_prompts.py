@@ -14,10 +14,11 @@ from app.schemas.analysis import (
     MusicSuggestions,
     Need,
     TitleSuggestion,
+    Topic,
 )
 from app.schemas.answers import Direction, TimeBudget, UserAnswers
 from app.schemas.recommendation import Selection
-from tests.fakes import make_analysis, make_film
+from tests.fakes import make_analysis, make_book, make_film
 
 ALL_FIELDS = [
     *EmotionAnalysis.model_fields,
@@ -36,6 +37,11 @@ def test_analysis_prompt_explains_every_field(field: str) -> None:
 @pytest.mark.parametrize("need", list(Need))
 def test_analysis_prompt_explains_every_need(need: Need) -> None:
     assert f"{need.value}:" in ANALYSIS_SYSTEM_PROMPT
+
+
+@pytest.mark.parametrize("topic", list(Topic))
+def test_analysis_prompt_explains_every_topic(topic: Topic) -> None:
+    assert f"- {topic.value}:" in ANALYSIS_SYSTEM_PROMPT
 
 
 def test_film_titles_avoid_always_excluded_themes() -> None:
@@ -87,6 +93,15 @@ def test_selection_content_numbers_candidates_and_hides_internal_fields() -> Non
     ]
 
 
+def test_selection_content_tells_about_heavy_themes_of_books() -> None:
+    answers = UserAnswers(direction=Direction.STAY)
+    book = make_book(1, themes=["grief"])
+
+    content = json.loads(selection_content(make_analysis(), answers, [book]))
+
+    assert content["candidates"][0]["themes"] == ["grief"]
+
+
 def test_selection_content_has_no_free_text_from_the_analysis() -> None:
     feelings = selection_data()["feelings"]
 
@@ -96,4 +111,5 @@ def test_selection_content_has_no_free_text_from_the_analysis() -> None:
         "intensity": 7,
         "energy": "low",
         "need": "comfort",
+        "topics": [],
     }

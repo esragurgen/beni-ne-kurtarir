@@ -61,6 +61,7 @@ class BookCandidate(Candidate):
         "author",
         "genres",
         "moods",
+        "themes",
         "overview",
     }
 
@@ -74,8 +75,7 @@ class BookCandidate(Candidate):
     overview_in_english: bool = False  # True if there is no translation
     overview_translated: bool = False  # True if the LLM translated it
     source: Literal["hardcover", "google"]  # whose page the url is
-    # Readers' content warnings with their votes; only for our rules.
-    warnings: dict[str, int] = Field(default={}, exclude=True)
+    themes: list[str] = []  # heavy themes that readers warn about (SensitiveTheme)
 
 
 # Every candidate type; add new categories here.

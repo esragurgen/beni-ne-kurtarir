@@ -17,6 +17,7 @@ class Emotion(StrEnum):
     GUILT = "guilt"
     EMPTINESS = "emptiness"
     JOY = "joy"
+    EXCITEMENT = "excitement"
     CALM = "calm"
     HOPE = "hope"
 
@@ -36,6 +37,25 @@ class Need(StrEnum):
     CATHARSIS = "catharsis"
     CONNECTION = "connection"
     INSPIRATION = "inspiration"
+    CELEBRATION = "celebration"  # the person already feels good
+
+
+class Topic(StrEnum):
+    """What the text is about; see TOPIC_KEYWORD_IDS for the TMDb keywords."""
+
+    NEW_YEAR = "new_year"
+    NEW_BEGINNING = "new_beginning"
+    SPECIAL_DAY = "special_day"
+    SUCCESS = "success"
+    FALLING_IN_LOVE = "falling_in_love"
+    BREAKUP = "breakup"
+    WORK = "work"
+    SCHOOL = "school"
+    FRIENDSHIP = "friendship"
+    FAMILY = "family"
+    TRAVEL = "travel"
+    HOMESICKNESS = "homesickness"
+    MONEY = "money"
 
 
 class FilmGenre(StrEnum):
@@ -162,6 +182,7 @@ class EmotionAnalysis(BaseModel):
     intensity: int = Field(ge=1, le=10)
     energy: Energy
     need: Need
+    topics: list[Topic] = Field(max_length=2)  # empty if none fits
     summary: str = Field(min_length=1)
     risk_flag: bool
     film: FilmSuggestions
@@ -169,8 +190,9 @@ class EmotionAnalysis(BaseModel):
     book: BookSuggestions
 
     @model_validator(mode="after")
-    def clean_secondary_emotions(self) -> Self:
+    def clean_lists(self) -> Self:
         """Drop duplicates and the primary emotion, keeping the order."""
         unique = dict.fromkeys(self.secondary_emotions)
         self.secondary_emotions = [e for e in unique if e != self.primary_emotion]
+        self.topics = list(dict.fromkeys(self.topics))
         return self
