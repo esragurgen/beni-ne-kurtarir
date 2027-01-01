@@ -4,7 +4,7 @@ from typing import Protocol
 from app.schemas.analysis import EmotionAnalysis
 from app.schemas.answers import UserAnswers
 from app.schemas.candidate import Candidate
-from app.schemas.recommendation import Selection, Translations
+from app.schemas.recommendation import LyricsVerdicts, Selection, Translations
 
 
 class LLMError(Exception):
@@ -38,6 +38,18 @@ class LLMProvider(Protocol):
         """Translate the texts to Turkish.
 
         Texts are numbered from 1. As in select, the numbers are not checked.
+        """
+        ...
+
+    async def check_lyrics(
+        self,
+        analysis: EmotionAnalysis,
+        answers: UserAnswers,
+        lyrics: Sequence[str],
+    ) -> LyricsVerdicts:
+        """Say for every song if its lyrics suit the user.
+
+        Songs are numbered from 1. As in select, the numbers are not checked.
         """
         ...
 

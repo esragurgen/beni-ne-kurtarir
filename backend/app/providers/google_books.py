@@ -1,8 +1,9 @@
 import re
-import unicodedata
 
 import httpx
 from pydantic import BaseModel, ValidationError
+
+from app.providers.matching import main_title, same_person, same_title
 
 BASE_URL = "https://www.googleapis.com/books/v1"
 
@@ -73,7 +74,7 @@ class GoogleBooksClient:
         Search results also have other books, so title and author are checked.
         """
         params = {
-            "q": f'intitle:"{_clean(_main_title(title))}" inauthor:"{_clean(author)}"',
+            "q": f'intitle:"{_clean(main_title(title))}" inauthor:"{_clean(author)}"',
             "maxResults": str(MAX_RESULTS),
             "printType": "books",
             "country": "TR",  # else Google guesses it from the server's address
@@ -94,8 +95,8 @@ class GoogleBooksClient:
         editions = [
             item.volumeInfo
             for item in items
-            if _same_title(item.volumeInfo.title, title)
-            and any(_same_person(name, author) for name in item.volumeInfo.authors)
+            if same_title(item.volumeInfo.title, title)
+            and any(same_person(name, author) for name in item.volumeInfo.authors)
         ]
         # min keeps Google's order between editions that are equally good.
         best = min(
@@ -116,30 +117,3 @@ def _clean(text: str) -> str:
 
 def _https(url: str | None) -> str | None:
     return re.sub(r"^http:", "https:", url) if url else None
-
-
-def _plain(text: str) -> str:
-    """Lower case without accents and punctuation: "İnce Memed!" -> "ince memed"."""
-    text = text.replace("ı", "i").replace("İ", "i").lower()
-    text = unicodedata.normalize("NFKD", text)
-    return " ".join("".join(c for c in text if c.isalnum() or c == " ").split())
-
-
-def _main_title(title: str) -> str:
-    """The title without a subtitle: "Dune: Roman" -> "Dune"."""
-    return re.split(r":| [-–—] |\(", title)[0].strip() or title
-
-
-def _same_title(found: str, wanted: str) -> bool:
-    """Only one of the two may have a subtitle that the other lacks.
-
-    "The Lord of the Rings: The Two Towers" is not "The Lord of the Rings: The ...".
-    """
-    a, b = _plain(found), _plain(wanted)
-    return a == b or a == _plain(_main_title(wanted)) or _plain(_main_title(found)) == b
-
-
-def _same_person(found: str, wanted: str) -> bool:
-    """Compare last names: first names may be initials or spelled differently."""
-    names, last = _plain(found).split(), _plain(wanted).split()[-1:]
-    return bool(last) and last[0] in names

@@ -4,6 +4,7 @@ import logging
 import httpx
 from pydantic import BaseModel, ValidationError
 
+from app.providers.matching import plain, same_artist, same_title
 from app.schemas.analysis import MusicMood
 from app.schemas.candidate import MusicCandidate
 
@@ -16,6 +17,8 @@ REQUEST_TIMEOUT_SECONDS = 10
 
 # Most tracks to read from one playlist.
 MAX_TRACKS = 200
+
+MAX_SEARCH_RESULTS = 10
 
 # Hand-picked playlists, checked with: uv run python -m scripts.try_deezer
 MOOD_PLAYLIST_IDS: dict[MusicMood, tuple[int, ...]] = {
@@ -85,7 +88,7 @@ def create_http_client(
 
 
 class DeezerClient:
-    """Reads playlists from the Deezer API."""
+    """Reads playlists and finds songs on Deezer."""
 
     def __init__(self, http: httpx.AsyncClient) -> None:
         self._http = http
@@ -119,8 +122,24 @@ class DeezerClient:
     ) -> list[MusicCandidate]:
         """Return the playable, non-explicit tracks of one playlist."""
         path = f"/playlist/{playlist_id}/tracks"
+        return await self._songs(path, {"limit": str(MAX_TRACKS)}, mood)
+
+    async def find(self, artist: str, title: str) -> MusicCandidate | None:
+        """Return the song if Deezer has it and it is playable and not explicit."""
+        params = {"q": f"{artist} {title}", "limit": str(MAX_SEARCH_RESULTS)}
+        songs = [
+            song
+            for song in await self._songs("/search", params, mood=None)
+            if same_title(song.title, title) and same_artist(song.artist, artist)
+        ]
+        # Prefer the original to a live version or a remix; then Deezer's order.
+        return min(songs, key=lambda s: plain(s.title) != plain(title), default=None)
+
+    async def _songs(
+        self, path: str, params: dict[str, str], mood: MusicMood | None
+    ) -> list[MusicCandidate]:
         try:
-            response = await self._http.get(path, params={"limit": MAX_TRACKS})
+            response = await self._http.get(path, params=params)
             response.raise_for_status()
         except httpx.HTTPStatusError as error:
             status = error.response.status_code

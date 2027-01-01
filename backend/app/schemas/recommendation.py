@@ -38,3 +38,14 @@ class Translation(BaseModel):
 
 class Translations(BaseModel):
     translations: list[Translation]
+
+
+class LyricsVerdict(BaseModel):
+    """If the lyrics of one song suit the user; the number says which song."""
+
+    number: int
+    fits: bool
+
+
+class LyricsVerdicts(BaseModel):
+    verdicts: list[LyricsVerdict]

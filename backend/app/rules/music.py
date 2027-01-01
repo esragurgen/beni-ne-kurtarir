@@ -3,9 +3,10 @@
 Rules live in code, not in the LLM prompt, so they always apply and can be tested.
 """
 
+import random
 from itertools import chain, zip_longest
 
-from app.schemas.analysis import EmotionAnalysis, MusicMood, Need
+from app.schemas.analysis import EmotionAnalysis, MusicMood, Need, SongSuggestion
 from app.schemas.answers import Direction, Origin, UserAnswers
 
 # Moods that keep the user in a feeling they want to leave.
@@ -59,6 +60,22 @@ def music_moods(analysis: EmotionAnalysis, answers: UserAnswers) -> list[MusicMo
         per_origin.append(_allowed(moods, answers) or [last])
     turns = chain(*zip_longest(*per_origin))
     return list(dict.fromkeys(mood for mood in turns if mood is not None))
+
+
+def suggested_songs(
+    analysis: EmotionAnalysis, answers: UserAnswers, rng: random.Random
+) -> list[SongSuggestion]:
+    """The LLM's songs of the origins the user wants, Turkish and foreign in turns.
+
+    The order is random, because the LLM names the same famous songs first.
+    """
+    songs = list(analysis.music.songs)
+    rng.shuffle(songs)
+    wanted = answers.music_origins or list(Origin)
+    turkish = [s for s in songs if s.turkish and Origin.TURKISH in wanted]
+    foreign = [s for s in songs if not s.turkish and Origin.FOREIGN in wanted]
+    turns = chain(*zip_longest(turkish, foreign))
+    return [song for song in turns if song is not None]
 
 
 def _allowed(moods: list[MusicMood], answers: UserAnswers) -> list[MusicMood]:

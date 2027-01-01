@@ -2,7 +2,7 @@ from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 
 from app.config import Settings
-from app.providers import deezer, google_books, hardcover, tmdb
+from app.providers import deezer, google_books, hardcover, lrclib, tmdb
 from app.providers.base import ContentProvider
 from app.providers.book import BookProvider
 from app.providers.film import FilmProvider
@@ -21,12 +21,15 @@ async def open_content_providers(
     async with (
         tmdb.create_http_client(tmdb_token) as tmdb_http,
         deezer.create_http_client() as deezer_http,
+        lrclib.create_http_client() as lrclib_http,
         hardcover.create_http_client(hardcover_token) as hardcover_http,
         google_books.create_http_client(google_key) as google_http,
     ):
         yield {
             Category.FILM: FilmProvider(tmdb.TMDbClient(tmdb_http)),
-            Category.MUSIC: MusicProvider(deezer.DeezerClient(deezer_http)),
+            Category.MUSIC: MusicProvider(
+                deezer.DeezerClient(deezer_http), lrclib.LrclibClient(lrclib_http)
+            ),
             Category.BOOK: BookProvider(
                 hardcover.HardcoverClient(hardcover_http),
                 google_books.GoogleBooksClient(google_http),

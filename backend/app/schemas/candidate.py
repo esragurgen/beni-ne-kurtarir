@@ -50,8 +50,10 @@ class MusicCandidate(Candidate):
     category: Literal["music"] = "music"
     deezer_id: int  # for Deezer's player widget
     artist: str
-    mood: MusicMood
+    mood: MusicMood | None  # None if the LLM suggested it, not a playlist
     rank: int  # how much it is played on Deezer; higher is more
+    # Only for songs the LLM suggested. Lyrics must never reach the user or the logs.
+    lyrics: str | None = Field(default=None, exclude=True, repr=False)
 
 
 class BookCandidate(Candidate):

@@ -126,10 +126,19 @@ class MusicMood(StrEnum):
     TURKISH_ACOUSTIC = "turkish_acoustic"
 
 
+class SongSuggestion(BaseModel):
+    """A concrete song the LLM suggests; found on Deezer and checked later."""
+
+    artist: str = Field(min_length=1, max_length=200)
+    title: str = Field(min_length=1, max_length=200)
+    turkish: bool
+
+
 class MusicSuggestions(BaseModel):
-    """Music part of the analysis. Songs are chosen by code, not by the LLM."""
+    """Music part of the analysis: playlists to choose from, and single songs."""
 
     moods: list[MusicMood] = Field(min_length=1, max_length=3)
+    songs: list[SongSuggestion] = Field(max_length=15)
 
     @model_validator(mode="after")
     def drop_duplicate_moods(self) -> Self:

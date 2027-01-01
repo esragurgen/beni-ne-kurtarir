@@ -1,4 +1,5 @@
 import random
+from collections.abc import Callable, Sequence
 from typing import Any
 
 import httpx
@@ -11,8 +12,15 @@ from app.providers.deezer import (
     DeezerError,
     create_http_client,
 )
-from app.providers.music import MAX_CANDIDATES, MusicProvider
-from app.rules.music import EXCLUDED_WHEN_LEAVING, FALLBACK_MOOD, music_moods
+from app.providers.lrclib import LrclibClient
+from app.providers.lrclib import create_http_client as create_lrclib_http_client
+from app.providers.music import MAX_CANDIDATES, MAX_SUGGESTED, MusicProvider
+from app.rules.music import (
+    EXCLUDED_WHEN_LEAVING,
+    FALLBACK_MOOD,
+    music_moods,
+    suggested_songs,
+)
 from app.schemas.analysis import EmotionAnalysis, MusicMood, Need
 from app.schemas.answers import Direction, Origin, TimeBudget, UserAnswers
 from tests.fakes import ANALYSIS_DATA
@@ -23,8 +31,11 @@ STAY = UserAnswers(direction=Direction.STAY, time=TimeBudget.EVENING)
 LEAVE = UserAnswers(direction=Direction.LEAVE, time=TimeBudget.EVENING)
 
 
-def make(*moods: MusicMood, need: Need = Need.COMFORT) -> EmotionAnalysis:
-    data = ANALYSIS_DATA | {"need": need, "music": {"moods": list(moods)}}
+def make(
+    *moods: MusicMood, need: Need = Need.COMFORT, songs: Sequence[dict[str, Any]] = ()
+) -> EmotionAnalysis:
+    music = {"moods": list(moods), "songs": list(songs)}
+    data = ANALYSIS_DATA | {"need": need, "music": music}
     return EmotionAnalysis.model_validate(data)
 
 
@@ -58,6 +69,14 @@ def make_client_by_id(playlists: dict[int, object]) -> DeezerClient:
         return httpx.Response(200, json=by_path.get(request.url.path, missing))
 
     return DeezerClient(create_http_client(httpx.MockTransport(handler)))
+
+
+def make_lrclib(handler: Callable[[httpx.Request], httpx.Response]) -> LrclibClient:
+    http = create_lrclib_http_client(httpx.MockTransport(handler))
+    return LrclibClient(http, pause=0)
+
+
+NO_LYRICS = make_lrclib(lambda _: httpx.Response(200, json=[]))
 
 
 # --- rules ---
@@ -195,7 +214,7 @@ async def test_moods_take_turns_with_the_first_mood_first() -> None:
             MusicMood.LOFI: {"data": [track(i) for i in range(101, 130)]},
         }
     )
-    provider: ContentProvider = MusicProvider(client)
+    provider: ContentProvider = MusicProvider(client, NO_LYRICS)
 
     songs = await provider.search_candidates(make(MusicMood.CALM, MusicMood.LOFI), STAY)
 
@@ -205,7 +224,7 @@ async def test_moods_take_turns_with_the_first_mood_first() -> None:
 
 async def test_songs_change_between_requests() -> None:
     client = make_client({MusicMood.CALM: {"data": [track(i) for i in range(50)]}})
-    provider = MusicProvider(client, random.Random(1))
+    provider = MusicProvider(client, NO_LYRICS, random.Random(1))
 
     first = await provider.search_candidates(make(MusicMood.CALM), STAY)
     second = await provider.search_candidates(make(MusicMood.CALM), STAY)
@@ -215,7 +234,7 @@ async def test_songs_change_between_requests() -> None:
 
 async def test_one_song_per_artist() -> None:
     tracks = [track(1, "Duman"), track(2, "Duman"), track(3, "MFÖ")]
-    provider = MusicProvider(make_client({MusicMood.CALM: {"data": tracks}}))
+    provider = MusicProvider(make_client({MusicMood.CALM: {"data": tracks}}), NO_LYRICS)
 
     songs = await provider.search_candidates(make(MusicMood.CALM), STAY)
 
@@ -223,7 +242,9 @@ async def test_one_song_per_artist() -> None:
 
 
 async def test_missing_playlist_is_skipped(caplog: pytest.LogCaptureFixture) -> None:
-    provider = MusicProvider(make_client({MusicMood.LOFI: {"data": [track(1)]}}))
+    provider = MusicProvider(
+        make_client({MusicMood.LOFI: {"data": [track(1)]}}), NO_LYRICS
+    )
 
     songs = await provider.search_candidates(make(MusicMood.CALM, MusicMood.LOFI), STAY)
 
@@ -232,14 +253,14 @@ async def test_missing_playlist_is_skipped(caplog: pytest.LogCaptureFixture) -> 
 
 
 async def test_deezer_down_returns_empty_list() -> None:
-    provider = MusicProvider(make_client({}))
+    provider = MusicProvider(make_client({}), NO_LYRICS)
 
     assert await provider.search_candidates(make(MusicMood.CALM), STAY) == []
 
 
 async def test_seen_songs_are_left_out() -> None:
     tracks = [track(1, "Duman"), track(2, "Duman"), track(3, "MFÖ")]
-    provider = MusicProvider(make_client({MusicMood.CALM: {"data": tracks}}))
+    provider = MusicProvider(make_client({MusicMood.CALM: {"data": tracks}}), NO_LYRICS)
 
     songs = await provider.search_candidates(make(MusicMood.CALM), STAY, ["1", "3"])
 
@@ -250,7 +271,7 @@ async def test_most_songs_are_popular_ones() -> None:
     # Songs 0-29 are the most played third of the playlist.
     tracks = [track(i, rank=1000 - i) for i in range(90)]
     client = make_client({MusicMood.CALM: {"data": tracks}})
-    provider = MusicProvider(client, random.Random(1))
+    provider = MusicProvider(client, NO_LYRICS, random.Random(1))
 
     first = [
         (await provider.search_candidates(make(MusicMood.CALM), STAY))[0].deezer_id
@@ -259,3 +280,97 @@ async def test_most_songs_are_popular_ones() -> None:
 
     popular = sum(id < 30 for id in first)
     assert 65 <= popular <= 95  # about 80%: lesser known songs still appear
+
+
+# --- suggested songs ---
+
+
+def suggestion(number: int, turkish: bool = False) -> dict[str, Any]:
+    artist, title = f"Artist {number}", f"Song {number}"
+    return {"artist": artist, "title": title, "turkish": turkish}
+
+
+def make_search_provider(
+    found: list[dict[str, Any]], without_lyrics: Sequence[str] = (), fail: bool = False
+) -> MusicProvider:
+    """Deezer's search knows the found tracks; its playlists are missing."""
+
+    def deezer(request: httpx.Request) -> httpx.Response:
+        data = found if request.url.path == "/search" else None
+        return httpx.Response(200, json={"data": data})
+
+    def lyrics(request: httpx.Request) -> httpx.Response:
+        title = request.url.params["track_name"]
+        artist = request.url.params["artist_name"]
+        if fail:
+            return httpx.Response(503)
+        text = None if title in without_lyrics else f"words of {title}"
+        record = {"trackName": title, "artistName": artist, "plainLyrics": text}
+        return httpx.Response(200, json=[record])
+
+    client = DeezerClient(create_http_client(httpx.MockTransport(deezer)))
+    return MusicProvider(client, make_lrclib(lyrics), random.Random(1))
+
+
+async def test_suggested_songs_must_exist_and_have_lyrics() -> None:
+    tracks = [track(1), track(2, explicit_lyrics=True), track(3), track(4), track(5)]
+    provider = make_search_provider(tracks, without_lyrics=["Song 3"])
+    analysis = make(MusicMood.CALM, songs=[suggestion(n) for n in range(1, 7)])
+
+    songs = await provider.search_candidates(analysis, STAY, seen=["5"])
+
+    # 2 is explicit, 3 has no lyrics, 5 was seen, 6 is not on Deezer.
+    assert {s.deezer_id: s.lyrics for s in songs} == {
+        1: "words of Song 1",
+        4: "words of Song 4",
+    }
+
+
+async def test_only_a_few_lyrics_are_read() -> None:
+    provider = make_search_provider([track(n) for n in range(10)])
+    analysis = make(MusicMood.CALM, songs=[suggestion(n) for n in range(10)])
+
+    songs = await provider.search_candidates(analysis, STAY)
+
+    assert len(songs) == MAX_SUGGESTED
+
+
+async def test_lrclib_down_leaves_only_playlists() -> None:
+    provider = make_search_provider([track(1)], fail=True)
+    analysis = make(MusicMood.CALM, songs=[suggestion(1)])
+
+    assert await provider.search_candidates(analysis, STAY) == []
+
+
+async def test_original_version_is_preferred() -> None:
+    tracks = [track(1, "MFÖ", title="Ele Güne Karşı (Live)"), track(2, "MFÖ")]
+    tracks[1]["title"] = "Ele Güne Karşı"
+    client = DeezerClient(
+        create_http_client(
+            httpx.MockTransport(lambda _: httpx.Response(200, json={"data": tracks}))
+        )
+    )
+
+    song = await client.find("MFÖ", "Ele Güne Karşı")
+
+    assert song is not None
+    assert song.deezer_id == 2
+
+
+@pytest.mark.parametrize(
+    ("origins", "expected"),
+    [
+        ([], [True, False, True, False]),
+        ([Origin.TURKISH], [True, True]),
+        ([Origin.FOREIGN], [False, False]),
+    ],
+)
+def test_suggested_songs_follow_the_origin_filter(
+    origins: list[Origin], expected: list[bool]
+) -> None:
+    songs = [suggestion(n, turkish=n < 2) for n in range(4)]
+    analysis = make(MusicMood.CALM, songs=songs)
+
+    chosen = suggested_songs(analysis, with_origins(STAY, *origins), random.Random(1))
+
+    assert [song.turkish for song in chosen] == expected
