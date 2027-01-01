@@ -16,12 +16,18 @@ can take about a minute)
   <tr>
     <th>1. Write</th>
     <th>2. Answer a few questions</th>
-    <th>3. Get suggestions</th>
   </tr>
   <tr>
-    <td valign="top"><img src=".github/images/write.png" alt="A page that asks how the user is today, with a text box" width="270"></td>
-    <td valign="top"><img src=".github/images/questions.png" alt="A summary of the feeling, with questions about mood, time and type of content" width="270"></td>
-    <td valign="top"><img src=".github/images/results.png" alt="Two suggested movies with posters and descriptions" width="270"></td>
+    <td valign="top"><img src=".github/images/write.png" alt="A page that asks how the user is today, with a text box" width="400"></td>
+    <td valign="top"><img src=".github/images/questions.png" alt="A summary of the feeling, with questions about the type of content, mood and time" width="400"></td>
+  </tr>
+  <tr>
+    <th>3. Get something to watch</th>
+    <th>Or to listen to and read</th>
+  </tr>
+  <tr>
+    <td valign="top"><img src=".github/images/results.png" alt="Two suggested movies with posters and descriptions, one with a sentence that says why" width="400"></td>
+    <td valign="top"><img src=".github/images/music-books.png" alt="Four suggested songs with play buttons, and a suggested book with its cover" width="400"></td>
   </tr>
 </table>
 
@@ -32,12 +38,12 @@ can take about a minute)
 - **Stay or leave:** the user decides whether to stay in the feeling or get out of it.
 - **Movies and shows:** movies, series, documentaries, TV shows, anime and K-dramas,
   filtered by available time and by Turkish or foreign origin.
-- **Music:** songs the LLM suggests, shown only after their lyrics were checked. A Deezer
-  preview plays inside the page.
+- **Music:** Turkish or foreign songs the LLM suggests, shown only after their lyrics were
+  checked. A Deezer preview plays inside the page.
 - **Books:** well-known books by genre, with their Turkish titles when there is a Turkish
   edition.
-- **Why this?** A short sentence links a movie, show or book to what the user is going
-  through. It is left out when there is no real link.
+- **Why this?** A short sentence says what in a movie, show or book fits the user. It is left
+  out when there is no real link. Songs have none.
 - **More suggestions:** new titles on request, without repeating the ones already shown.
 - **Crisis support:** if the text suggests that the user may be at risk, the app shows
   Turkish help lines instead of suggestions.
@@ -54,7 +60,8 @@ flowchart TD
     R --> M[Gemini: suggests songs]
     M --> D[Deezer: finds the songs and their previews]
     D --> L[LRCLIB: lyrics. Gemini: their tone and severe themes]
-    L --> O
+    L --> K[Rules in code: which tones and themes fit]
+    K --> O
     R --> H[Hardcover: most read books of a genre]
     T --> G[Gemini: picks from the numbered candidates]
     H --> G
@@ -73,17 +80,19 @@ flowchart TD
   to leave the feeling gets no horror, thrillers or war films. This makes the rules testable.
 - **"Leave" filters, "stay" does not.** When the user wants to leave the feeling, dark
   genres, sad songs and titles that TMDb or Hardcover tags with themes such as suicide or
-  grief are left out. When they want to stay in it, nothing is left out.
+  grief are left out, and so are songs with such lyrics. When they want to stay in it, no
+  theme is left out. Only someone in a good mood never gets sad songs.
 - **The app keeps working when a service fails.** If one content API is down, its category is
-  empty and the others are still shown. If the LLM cannot pick, the best candidates that
-  follow the rules are used.
+  empty and the others are still shown. If the LLM cannot pick a movie or book, the best
+  candidates that follow the rules are used. Music needs Gemini, Deezer and LRCLIB together.
 - **Providers sit behind interfaces.** `LLMProvider` and `ContentProvider` separate the
   pipeline from Gemini and the content APIs.
 - **Usage is limited.** Each visitor has a daily number of requests, and all visitors share
-  a daily number of LLM requests. When the shared limit is reached, recommendations that are
-  already in progress still work, without the LLM's choice.
+  a daily number of LLM requests. When the shared limit is reached, people who already have
+  their analysis still get movies and books, without the LLM's choice.
 - **The API is stateless.** The client sends the analysis and the answers back, so the
-  server needs no session or database. Only the daily limits are counted, in memory.
+  server needs no session or database. It keeps only the daily counts, book lists and the
+  results of song checks, in memory until it restarts.
 
 ### Privacy
 
