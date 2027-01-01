@@ -63,7 +63,7 @@ class LyricsVerdict(BaseModel):
 
     number: int
     darkest: str  # not used: naming it first makes severe more reliable
-    severe: bool  # about suicide, self-harm...; never shown
+    severe: bool  # about suicide, self-harm...
     tone: LyricsTone
 
 

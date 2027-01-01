@@ -75,7 +75,7 @@ class MusicProvider:
             await self._check([s for s in songs if s[1].key not in self._verdicts])
             for _, song in songs:
                 verdict = self._verdicts.get(song.key)
-                if verdict and may_be_shown(verdict, tones):
+                if verdict and may_be_shown(verdict, tones, answers):
                     rank = tones.index(verdict.tone)
                     fitting.setdefault(song.artist, (rank, song))
             tried += [song_key(song.artist, song.title) for song in suggestions]

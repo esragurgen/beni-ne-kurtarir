@@ -39,6 +39,13 @@ def allowed_tones(
     return (LyricsTone.SAD, LyricsTone.MIXED, LyricsTone.HAPPY)
 
 
-def may_be_shown(verdict: LyricsVerdict, tones: Collection[LyricsTone]) -> bool:
-    """Severe lyrics, for example about suicide, never are."""
-    return verdict.tone in tones and not verdict.severe
+def may_be_shown(
+    verdict: LyricsVerdict, tones: Collection[LyricsTone], answers: UserAnswers
+) -> bool:
+    """Severe lyrics, for example about suicide, are left out only for leaving.
+
+    The same rule as for films and books.
+    """
+    if verdict.severe and answers.direction is Direction.LEAVE:
+        return False
+    return verdict.tone in tones

@@ -11,7 +11,7 @@ from app.providers.base import ContentProvider
 from app.providers.deezer import DeezerClient, DeezerError, create_http_client
 from app.providers.lrclib import LrclibClient
 from app.providers.music import MAX_CHECKED, MAX_SEEN_IN_PROMPT, MusicProvider
-from app.rules.music import allowed_songs, allowed_tones
+from app.rules.music import allowed_songs, allowed_tones, may_be_shown
 from app.schemas.analysis import Emotion, EmotionAnalysis, Need
 from app.schemas.answers import Direction, Origin, TimeBudget, UserAnswers
 from app.schemas.candidate import MAX_KEY_LENGTH
@@ -144,6 +144,13 @@ def test_tone_of_the_lyrics_follows_the_feeling(
     )
 
     assert allowed_tones(analysis, answers) == expected
+
+
+def test_severe_lyrics_are_left_out_only_for_leaving() -> None:
+    severe = verdict(1, fits=False, severe=True)
+
+    assert may_be_shown(severe, (SAD, MIXED, HAPPY), STAY)
+    assert not may_be_shown(severe, (SAD, MIXED, HAPPY), LEAVE)
 
 
 # --- Deezer client ---
@@ -329,7 +336,7 @@ async def test_only_a_few_lyrics_are_read() -> None:
     [
         LLMError("Gemini request failed (503)"),
         LLMLimitError("The daily LLM limit is reached"),
-        # Never songs about suicide, whatever their tone is.
+        # No songs about suicide for leaving, whatever their tone is.
         LyricsVerdicts(verdicts=[verdict(1, fits=True, severe=True)]),
         LyricsVerdicts(verdicts=[]),  # no answer for the song
         LyricsVerdicts(verdicts=[verdict(9, fits=True)]),  # unknown song
