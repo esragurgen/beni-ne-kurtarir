@@ -13,15 +13,16 @@ from app.providers.tmdb import (
     create_http_client,
 )
 from app.rules.film import MAX_EPISODE_MINUTES, MAX_MOVIE_MINUTES
-from app.schemas.analysis import EmotionAnalysis, Need
+from app.schemas.analysis import EmotionAnalysis
 from app.schemas.answers import Direction, TimeBudget, UserAnswers
 from tests.fakes import ANALYSIS_DATA, make_analysis
 
 pytestmark = pytest.mark.anyio
 
-# Staying for the whole evening adds no direction or time rules.
-# ANALYSIS_DATA's need (comfort) still excludes crime, thriller, horror and war.
+# Staying for the whole evening adds no rules.
 ANSWERS = UserAnswers(direction=Direction.STAY, time=TimeBudget.EVENING)
+# Leaving with ANALYSIS_DATA's need (comfort) excludes dark genres and all themes.
+LEAVE = UserAnswers(direction=Direction.LEAVE, time=TimeBudget.EVENING)
 
 
 def movie(id: int, title: str, year: int, genres: Sequence[int] = ()) -> dict[str, Any]:
@@ -228,7 +229,7 @@ async def test_enough_genre_results_need_no_second_search(
 async def test_discover_leaves_out_excluded_genres_of_each_kind() -> None:
     tmdb = FakeTMDb()
 
-    await make_provider(tmdb).search_candidates(make_analysis(), ANSWERS)
+    await make_provider(tmdb).search_candidates(make_analysis(), LEAVE)
 
     # comfort excludes crime (80), thriller (53), horror (27) and war (10752 / 10768)
     assert set(tmdb.params("/discover/movie", "without_genres")) == {"27,53,80,10752"}
@@ -239,7 +240,7 @@ async def test_excluded_genres_are_not_searched() -> None:
     tmdb = FakeTMDb()
     analysis = analysis_with(genres=["thriller", "comedy"])  # comfort: no thriller
 
-    await make_provider(tmdb).search_candidates(analysis, ANSWERS)
+    await make_provider(tmdb).search_candidates(analysis, LEAVE)
 
     assert tmdb.params("/discover/movie", "with_genres") == ["35"]
 
@@ -253,7 +254,7 @@ async def test_suggestion_with_excluded_genre_is_dropped() -> None:
         ]
     )
 
-    candidates = await make_provider(FakeTMDb()).search_candidates(analysis, ANSWERS)
+    candidates = await make_provider(FakeTMDb()).search_candidates(analysis, LEAVE)
 
     titles = [c.title for c in candidates]
     assert "Se7en" not in titles
@@ -269,10 +270,20 @@ async def test_genre_title_with_excluded_genre_is_dropped(
     )
 
     candidates = await make_provider(FakeTMDb()).search_candidates(
-        make_analysis(), ANSWERS
+        make_analysis(), LEAVE
     )
 
     assert "Dark Comedy" not in [c.title for c in candidates]
+
+
+async def test_staying_leaves_out_no_genre_and_no_theme() -> None:
+    tmdb = FakeTMDb()
+
+    await make_provider(tmdb).search_candidates(make_analysis(), ANSWERS)
+
+    for path in ("/discover/movie", "/discover/tv"):
+        assert set(tmdb.params(path, "without_genres")) == {None}
+        assert set(tmdb.params(path, "without_keywords")) == {None}
 
 
 async def test_short_time_finds_only_short_episodes() -> None:
@@ -318,43 +329,31 @@ TED_LASSO = "/tv/97546"
 PADDINGTON = "/movie/346648"
 
 
-async def test_discover_leaves_out_sensitive_keywords() -> None:
+async def test_discover_leaves_out_sensitive_keywords_when_leaving() -> None:
     tmdb = FakeTMDb()
 
-    await make_provider(tmdb).search_candidates(make_analysis(), ANSWERS)
+    await make_provider(tmdb).search_candidates(make_analysis(), LEAVE)
 
-    # comfort excludes every theme
     every = sorted(i for ids in THEME_KEYWORD_IDS.values() for i in ids)
     expected = {",".join(str(i) for i in every)}
     assert set(tmdb.params("/discover/movie", "without_keywords")) == expected
     assert set(tmdb.params("/discover/tv", "without_keywords")) == expected
 
 
-async def test_suggestion_with_suicide_keyword_is_dropped_for_everyone(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize("keyword", [SUICIDE, GRIEF])
+@pytest.mark.parametrize(("answers", "kept"), [(LEAVE, False), (ANSWERS, True)])
+async def test_sensitive_suggestion_is_dropped_only_when_leaving(
+    monkeypatch: pytest.MonkeyPatch, keyword: int, answers: UserAnswers, kept: bool
 ) -> None:
-    set_details(monkeypatch, TED_LASSO, [SUICIDE], 30)
-    analysis = EmotionAnalysis.model_validate(ANALYSIS_DATA | {"need": Need.CATHARSIS})
+    set_details(monkeypatch, TED_LASSO, [keyword], 30)
 
-    candidates = await make_provider(FakeTMDb()).search_candidates(analysis, ANSWERS)
+    candidates = await make_provider(FakeTMDb()).search_candidates(
+        make_analysis(), answers
+    )
 
     titles = [c.title for c in candidates]
-    assert "Ted Lasso" not in titles
+    assert ("Ted Lasso" in titles) is kept
     assert "Paddington 2" in titles
-
-
-@pytest.mark.parametrize(
-    ("need", "kept"), [(Need.COMFORT, False), (Need.CATHARSIS, True)]
-)
-async def test_grief_is_kept_only_for_staying_with_heavy_needs(
-    monkeypatch: pytest.MonkeyPatch, need: Need, kept: bool
-) -> None:
-    set_details(monkeypatch, TED_LASSO, [GRIEF], 30)
-    analysis = EmotionAnalysis.model_validate(ANALYSIS_DATA | {"need": need})
-
-    candidates = await make_provider(FakeTMDb()).search_candidates(analysis, ANSWERS)
-
-    assert ("Ted Lasso" in [c.title for c in candidates]) is kept
 
 
 async def test_suggestion_that_cannot_be_checked_is_dropped(

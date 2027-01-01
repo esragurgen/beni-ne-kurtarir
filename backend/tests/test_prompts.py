@@ -8,6 +8,7 @@ from app.llm.prompts import (
     selection_content,
 )
 from app.schemas.analysis import (
+    BookSuggestions,
     EmotionAnalysis,
     FilmSuggestions,
     MusicSuggestions,
@@ -23,6 +24,7 @@ ALL_FIELDS = [
     *FilmSuggestions.model_fields,
     *TitleSuggestion.model_fields,
     *MusicSuggestions.model_fields,
+    *BookSuggestions.model_fields,
 ]
 
 

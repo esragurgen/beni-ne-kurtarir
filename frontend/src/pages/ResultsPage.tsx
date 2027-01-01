@@ -1,11 +1,14 @@
 import type { ReactNode } from 'react'
 import type { Recommendations } from '../api/types'
 import tmdbLogo from '../assets/tmdb.svg'
+import { BookCard } from '../components/BookCard'
 import { FilmCard } from '../components/FilmCard'
 import { MusicCard } from '../components/MusicCard'
 import { RequestError } from '../components/RequestError'
 import { PrimaryButton, Status, TextButton, Title } from '../components/ui'
 import { tr } from '../locales/tr'
+
+const POWERED_BY_GOOGLE = 'https://books.google.com/googlebooks/images/poweredby.png'
 
 interface Props {
   recommendations: Recommendations
@@ -41,8 +44,8 @@ export function ResultsPage({
   error,
 }: Props) {
   const empty = isRepeat ? tr.results.noneLeft : tr.results.emptyCategory
-  const { film, music } = recommendations
-  const hasAny = Boolean(film?.length || music?.length)
+  const { film, music, book } = recommendations
+  const hasAny = Boolean(film?.length || music?.length || book?.length)
   return (
     <div className="space-y-10">
       <Title>{tr.results.title}</Title>
@@ -59,6 +62,19 @@ export function ResultsPage({
             <MusicCard key={song.key} song={song} />
           ))}
         </Category>
+      )}
+      {book && (
+        <div className="space-y-4">
+          <Category title={tr.results.categories.book} empty={empty}>
+            {book.map((item) => (
+              <BookCard key={item.key} book={item} />
+            ))}
+          </Category>
+          {/* Google's terms ask for this logo next to its covers and links. */}
+          {book.some((item) => item.source === 'google') && (
+            <img src={POWERED_BY_GOOGLE} alt="Powered by Google" className="rounded-md bg-white p-1.5" />
+          )}
+        </div>
       )}
       <div className="space-y-3">
         {hasAny && (
@@ -81,6 +97,7 @@ export function ResultsPage({
           <p lang="en">{tr.credits.tmdb}</p>
         </div>
         <p>{tr.credits.deezer}</p>
+        <p>{tr.credits.books}</p>
       </footer>
     </div>
   )

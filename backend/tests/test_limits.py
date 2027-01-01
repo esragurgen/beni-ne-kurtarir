@@ -37,6 +37,8 @@ def make_settings(**changes: Any) -> Settings:
         gemini_api_key="fake-gemini-key",
         gemini_model="fake-model",
         tmdb_read_access_token="fake-tmdb-token",
+        hardcover_api_token="fake-hardcover-token",
+        google_books_api_key="fake-google-key",
         **changes,
     )
 

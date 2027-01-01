@@ -58,7 +58,7 @@ async def _recommend(
     seen: Collection[str],
 ) -> list[AnyCandidate]:
     chosen = await _choose(analysis, answers, llm, provider, seen)
-    return await translate_overviews(chosen, llm)
+    return await translate_overviews(await provider.complete(chosen), llm)
 
 
 async def _choose(

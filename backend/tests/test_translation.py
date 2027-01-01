@@ -8,7 +8,7 @@ from app.pipeline import translation
 from app.pipeline.translation import translate_overviews
 from app.schemas.candidate import FilmCandidate
 from app.schemas.recommendation import Translation, Translations
-from tests.fakes import FakeLLM, make_film
+from tests.fakes import FakeLLM, make_book, make_film
 
 pytestmark = pytest.mark.anyio
 
@@ -69,3 +69,12 @@ async def test_slow_translation_keeps_english(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(translation, "TRANSLATION_TIMEOUT_SECONDS", 0.01)
 
     assert await overviews(SlowLLM(), english(1)) == [("Overview 1", False)]
+
+
+async def test_book_descriptions_are_translated() -> None:
+    llm = FakeLLM(translations=translations((1, "Konu")))
+
+    [book] = await translate_overviews([make_book(1, overview_in_english=True)], llm)
+
+    assert book.category == "book"
+    assert (book.overview, book.overview_translated) == ("Konu", True)

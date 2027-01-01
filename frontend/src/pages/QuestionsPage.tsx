@@ -17,20 +17,10 @@ interface Props {
 // Anime and K-dramas are always foreign, so their origin is not asked.
 const TYPES_WITH_ORIGIN: FilmType[] = ['movie', 'series', 'documentary', 'tv_show']
 
-type Medium = 'watch' | 'listen' | 'both'
-const CATEGORIES: Record<Medium, Category[]> = {
-  watch: ['film'],
-  listen: ['music'],
-  both: ['film', 'music'],
-}
-
-function mediumOf({ categories }: Answers): Medium {
-  if (categories.length !== 1) return 'both'
-  return categories[0] === 'film' ? 'watch' : 'listen'
-}
+const CATEGORIES: Category[] = ['film', 'music', 'book']
 
 export function QuestionsPage({ summary, initial, onSubmit, onStartOver, loading, error }: Props) {
-  const [medium, setMedium] = useState(initial && mediumOf(initial))
+  const [categories, setCategories] = useState(initial?.categories ?? [])
   const [direction, setDirection] = useState(initial?.direction ?? null)
   const [time, setTime] = useState(initial?.time ?? null)
 
@@ -38,19 +28,19 @@ export function QuestionsPage({ summary, initial, onSubmit, onStartOver, loading
   const [filmOrigins, setFilmOrigins] = useState(initial?.film_origins ?? [])
   const [animeKinds, setAnimeKinds] = useState(initial?.anime_kinds ?? [])
   const [musicOrigins, setMusicOrigins] = useState(initial?.music_origins ?? [])
-  const watches = medium !== null && medium !== 'listen'
-  const listens = medium !== null && medium !== 'watch'
+  const watches = categories.includes('film')
+  const listens = categories.includes('music')
   const asksOrigin = watches && filmTypes.some((type) => TYPES_WITH_ORIGIN.includes(type))
   const asksAnimeKind = watches && filmTypes.includes('anime')
 
-  const isComplete = medium && direction && (time || !watches)
+  const isComplete = categories.length > 0 && direction && (time || !watches)
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
     if (!isComplete) return
     onSubmit({
       direction,
-      categories: CATEGORIES[medium],
+      categories: CATEGORIES.filter((category) => categories.includes(category)),
       ...(watches && time && { time }),
       film_types: watches ? filmTypes : [],
       // Answers to questions that are no longer on the screen do not count.
@@ -62,12 +52,13 @@ export function QuestionsPage({ summary, initial, onSubmit, onStartOver, loading
   return (
     <form onSubmit={submit} className="space-y-9">
       <Title>{summary}</Title>
-      <ChoiceGroup
-        legend={tr.questions.medium}
-        name="medium"
-        options={tr.questions.mediums}
-        value={medium}
-        onChange={setMedium}
+      <MultiChoiceGroup
+        legend={tr.questions.category}
+        hint={tr.questions.categoryHint}
+        name="categories"
+        options={tr.questions.categories}
+        values={categories}
+        onChange={setCategories}
       />
       <ChoiceGroup
         legend={tr.questions.direction}

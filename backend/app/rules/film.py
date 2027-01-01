@@ -21,7 +21,8 @@ from app.schemas.answers import (
     UserAnswers,
 )
 
-# Genres that work against a need, whatever the user answered.
+# Genres are left out only when the user wants to leave the feeling.
+# These work against a need.
 EXCLUDED_BY_NEED: dict[Need, frozenset[FilmGenre]] = {
     Need.COMFORT: frozenset(
         {FilmGenre.CRIME, FilmGenre.THRILLER, FilmGenre.HORROR, FilmGenre.WAR}
@@ -106,7 +107,7 @@ def film_rules(analysis: EmotionAnalysis, answers: UserAnswers) -> FilmRules:
 
     return FilmRules(
         excluded_genres=excluded,
-        excluded_themes=excluded_themes(analysis, answers),
+        excluded_themes=excluded_themes(answers),
         genres=genres,
         searches=searches,
         max_movie_minutes=movie_limits.get(answers.time),
@@ -143,11 +144,10 @@ def film_searches(answers: UserAnswers) -> list[FilmSearch]:
 def excluded_genres(
     analysis: EmotionAnalysis, answers: UserAnswers
 ) -> frozenset[FilmGenre]:
-    """Genres that must not be suggested to this user."""
-    excluded = EXCLUDED_BY_NEED.get(analysis.need, frozenset())
-    if answers.direction is Direction.LEAVE:
-        if analysis.energy is Energy.LOW:
-            excluded |= EXCLUDED_WHEN_LEAVING_TIRED
-        else:
-            excluded |= EXCLUDED_WHEN_LEAVING
-    return excluded
+    """Genres that must not be suggested; none if the user stays in the feeling."""
+    if answers.direction is not Direction.LEAVE:
+        return frozenset()
+    tired = analysis.energy is Energy.LOW
+    return EXCLUDED_BY_NEED.get(analysis.need, frozenset()) | (
+        EXCLUDED_WHEN_LEAVING_TIRED if tired else EXCLUDED_WHEN_LEAVING
+    )

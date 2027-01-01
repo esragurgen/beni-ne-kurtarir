@@ -26,3 +26,10 @@ class ContentProvider(Protocol):
         Must not raise when the external API fails; return an empty list instead.
         """
         ...
+
+    async def complete(self, chosen: Sequence[AnyCandidate]) -> Sequence[AnyCandidate]:
+        """Add what is only needed for the few titles that are shown.
+
+        Must not raise either; return the titles as they are instead.
+        """
+        ...

@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
+import type { Category } from './api/types'
 import App from './App'
 import { tr } from './locales/tr'
 
@@ -13,6 +14,12 @@ const FILM = {
 const SONG = {
   category: 'music', key: '7', deezer_id: 7, title: 'Gülümse', artist: 'Sezen Aksu', year: null,
   image_url: null, url: 'https://www.deezer.com/track/7',
+}
+
+const BOOK = {
+  category: 'book', key: '9', title: 'Otostopçunun Galaksi Rehberi', author: 'Douglas Adams', year: 1979,
+  has_turkish_edition: true, overview: 'Havlunu unutma.', overview_in_english: false, overview_translated: true,
+  image_url: null, url: 'https://books.google.com/9', source: 'google',
 }
 
 const NO_FILTERS = { film_types: [], film_origins: [], anime_kinds: [], music_origins: [] }
@@ -39,8 +46,16 @@ async function write(user: User) {
   await user.click(screen.getByRole('button', { name: tr.write.submit }))
 }
 
+/** Tick the categories that are not ticked yet. */
+async function choose(user: User, ...categories: Category[]) {
+  for (const category of categories) {
+    const box = await screen.findByLabelText(tr.questions.categories[category])
+    if (!(box as HTMLInputElement).checked) await user.click(box)
+  }
+}
+
 async function answer(user: User) {
-  await user.click(await screen.findByLabelText(tr.questions.mediums.both))
+  await choose(user, 'film', 'music')
   await user.click(await screen.findByLabelText(tr.questions.directions.stay))
   await user.click(screen.getByLabelText(tr.questions.times.evening))
   await user.click(screen.getByRole('button', { name: tr.questions.submit }))
@@ -62,7 +77,7 @@ test('goes from text to recommendations and sends the text only once', async () 
   const bodies = fetch.mock.calls.map(([, init]) => JSON.parse(String(init?.body)))
   expect(bodies).toEqual([
     { text: 'yorgunum' },
-    { analysis: ANALYSIS, answers: { direction: 'stay', categories: ['film', 'music'], time: 'evening', ...NO_FILTERS }, seen: { film: [], music: [] } },
+    { analysis: ANALYSIS, answers: { direction: 'stay', categories: ['film', 'music'], time: 'evening', ...NO_FILTERS }, seen: { film: [], music: [], book: [] } },
   ])
 })
 
@@ -164,9 +179,9 @@ test('asks for more without the titles seen so far', async () => {
   expect(screen.queryByRole('button', { name: tr.results.more })).not.toBeInTheDocument()
   const seen = fetch.mock.calls.slice(1).map(([, init]) => JSON.parse(String(init?.body)).seen)
   expect(seen).toEqual([
-    { film: [], music: [] },
-    { film: ['movie-1'], music: ['7'] },
-    { film: ['movie-1', 'movie-2'], music: ['7'] },
+    { film: [], music: [], book: [] },
+    { film: ['movie-1'], music: ['7'], book: [] },
+    { film: ['movie-1', 'movie-2'], music: ['7'], book: [] },
   ])
 })
 
@@ -194,7 +209,7 @@ test('asks follow-up questions only for the chosen types and sends the filters',
   const { fetch, user } = start(analyzed(), recommended())
   const { filmTypeOptions, filmOrigins, animeKinds, animeKindOptions, musicOrigins, origins } = tr.questions
   await write(user)
-  await user.click(await screen.findByLabelText(tr.questions.mediums.both))
+  await choose(user, 'film', 'music')
   expect(screen.queryByText(filmOrigins)).not.toBeInTheDocument()
 
   await user.click(screen.getByLabelText(filmTypeOptions.kdrama))
@@ -237,11 +252,12 @@ test('says when an overview is in English, translated or missing', async () => {
 test('asks and shows only what is needed for music', async () => {
   const { fetch, user } = start(analyzed(), ok({ type: 'recommendations', recommendations: { music: [SONG] } }))
   await write(user)
-  expect(await screen.findByText(tr.questions.medium)).toBeInTheDocument()
+  expect(await screen.findByText(tr.questions.category)).toBeInTheDocument()
 
-  await user.click(screen.getByLabelText(tr.questions.mediums.watch))
+  await choose(user, 'film')
   await user.click(screen.getByLabelText(tr.questions.filmTypeOptions.series))
-  await user.click(screen.getByLabelText(tr.questions.mediums.listen))
+  await choose(user, 'music')
+  await user.click(screen.getByLabelText(tr.questions.categories.film)) // changed their mind
   expect(screen.queryByText(tr.questions.time)).not.toBeInTheDocument()
   expect(screen.queryByText(tr.questions.filmTypes)).not.toBeInTheDocument()
   await user.click(screen.getByLabelText(tr.questions.directions.stay))
@@ -252,6 +268,31 @@ test('asks and shows only what is needed for music', async () => {
   expect(JSON.parse(String(fetch.mock.lastCall?.[1]?.body)).answers).toEqual({
     direction: 'stay',
     categories: ['music'],
+    ...NO_FILTERS,
+  })
+})
+
+test('asks no time for books and shows them with their source', async () => {
+  const onHardcover = {
+    ...BOOK, key: '10', title: 'Shelf Life', has_turkish_edition: false, overview_translated: false,
+    url: 'https://hardcover.app/books/10', source: 'hardcover',
+  }
+  const { fetch, user } = start(analyzed(), ok({ type: 'recommendations', recommendations: { book: [BOOK, onHardcover] } }))
+  await write(user)
+  await choose(user, 'book')
+  expect(screen.queryByText(tr.questions.time)).not.toBeInTheDocument()
+  await user.click(screen.getByLabelText(tr.questions.directions.leave))
+  await user.click(screen.getByRole('button', { name: tr.questions.submit }))
+
+  expect(await screen.findAllByText('Douglas Adams, 1979')).toHaveLength(2)
+  expect(screen.getByRole('link', { name: tr.results.openGoogleBooks })).toHaveAttribute('href', BOOK.url)
+  expect(screen.getByRole('link', { name: tr.results.openHardcover })).toHaveAttribute('href', onHardcover.url)
+  expect(screen.getAllByText(tr.results.noTurkishEdition)).toHaveLength(1)
+  expect(screen.getAllByText(tr.results.bookTranslated)).toHaveLength(1)
+  expect(screen.getByRole('img', { name: 'Powered by Google' })).toBeInTheDocument()
+  expect(JSON.parse(String(fetch.mock.lastCall?.[1]?.body)).answers).toEqual({
+    direction: 'leave',
+    categories: ['book'],
     ...NO_FILTERS,
   })
 })

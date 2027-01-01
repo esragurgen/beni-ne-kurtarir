@@ -3,7 +3,7 @@ import logging
 from collections.abc import Sequence
 
 from app.llm.base import LLMError, LLMProvider
-from app.schemas.candidate import AnyCandidate, FilmCandidate
+from app.schemas.candidate import AnyCandidate, BookCandidate, FilmCandidate
 
 logger = logging.getLogger(__name__)
 
@@ -22,7 +22,8 @@ async def translate_overviews(
     english = [
         title
         for title in titles
-        if isinstance(title, FilmCandidate) and title.overview_in_english
+        if isinstance(title, FilmCandidate | BookCandidate)
+        and title.overview_in_english
     ]
     if not english:
         return list(titles)

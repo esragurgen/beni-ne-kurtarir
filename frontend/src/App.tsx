@@ -10,7 +10,7 @@ import { SupportPage } from './pages/SupportPage'
 import { WritePage } from './pages/WritePage'
 import { isRestrictedRegion } from './region'
 
-const NOTHING_SEEN: Seen = { film: [], music: [] }
+const NOTHING_SEEN: Seen = { film: [], music: [], book: [] }
 
 /**
  * The whole flow: write, answer a few questions, see the recommendations.
@@ -29,11 +29,12 @@ export default function App() {
     gcTime: 0,
     onSuccess: (response, request) => {
       if (response.type === 'support') return
-      const { film = [], music = [] } = response.recommendations
+      const { film = [], music = [], book = [] } = response.recommendations
       setShown(response.recommendations)
       setSeen({
         film: [...request.seen.film, ...film.map((item) => item.key)],
         music: [...request.seen.music, ...music.map((item) => item.key)],
+        book: [...request.seen.book, ...book.map((item) => item.key)],
       })
     },
   })
@@ -60,12 +61,13 @@ export default function App() {
     if (analysis.data) {
       const current = analysis.data.analysis
       if (shown && answers) {
-        const shownCount = (shown.film?.length ?? 0) + (shown.music?.length ?? 0)
+        const shownCount = Object.values(shown).flat().length
+        const seenCount = Object.values(seen).flat().length
         return (
           <ResultsPage
-            key={seen.film.length + seen.music.length} // new titles: start at the top
+            key={seenCount} // new titles: start at the top
             recommendations={shown}
-            isRepeat={seen.film.length + seen.music.length > shownCount}
+            isRepeat={seenCount > shownCount}
             onMore={() => getRecommendations(current, answers)}
             onChangeAnswers={() => {
               setShown(null)

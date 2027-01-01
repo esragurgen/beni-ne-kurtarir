@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from collections.abc import Awaitable, Collection, Iterable
+from collections.abc import Awaitable, Collection, Iterable, Sequence
 from itertools import chain, zip_longest
 
 from app.providers.tmdb import (
@@ -25,7 +25,7 @@ from app.schemas.analysis import (
     TitleSuggestion,
 )
 from app.schemas.answers import FilmType, Origin, UserAnswers
-from app.schemas.candidate import FilmCandidate
+from app.schemas.candidate import AnyCandidate, FilmCandidate
 
 logger = logging.getLogger(__name__)
 
@@ -94,6 +94,9 @@ class FilmProvider:
             and any(_fits(c, search) for search in rules.searches)
         ]
         return _unique(allowed)[:MAX_CANDIDATES]
+
+    async def complete(self, chosen: Sequence[AnyCandidate]) -> Sequence[AnyCandidate]:
+        return chosen  # the candidates already have everything
 
     async def _verify(
         self, suggestion: TitleSuggestion, rules: FilmRules

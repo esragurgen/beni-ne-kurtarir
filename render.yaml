@@ -17,6 +17,10 @@ services:
         sync: false
       - key: TMDB_READ_ACCESS_TOKEN
         sync: false
+      - key: HARDCOVER_API_TOKEN
+        sync: false
+      - key: GOOGLE_BOOKS_API_KEY
+        sync: false
       # Requests pass through Render's private network, Cloudflare and, from the static
       # site, Render's outbound addresses (74.220.48.0/20) and Cloudflare again.
       # Cloudflare's list: https://www.cloudflare.com/ips/

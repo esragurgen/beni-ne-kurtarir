@@ -6,7 +6,12 @@ from typing import Any
 from app.llm.base import LLMError
 from app.schemas.analysis import EmotionAnalysis, TitleKind
 from app.schemas.answers import FilmType, UserAnswers
-from app.schemas.candidate import AnyCandidate, Candidate, FilmCandidate
+from app.schemas.candidate import (
+    AnyCandidate,
+    BookCandidate,
+    Candidate,
+    FilmCandidate,
+)
 from app.schemas.recommendation import Selection, Translations
 
 # A valid analysis as the LLM would send it (JSON-like data).
@@ -27,6 +32,7 @@ ANALYSIS_DATA: dict[str, Any] = {
         ],
     },
     "music": {"moods": ["acoustic", "calm"]},
+    "book": {"genres": ["humor", "fantasy"]},
 }
 
 
@@ -51,6 +57,23 @@ def make_film(number: int) -> FilmCandidate:
         genre_ids=[35],
         from_llm=True,
     )
+
+
+def make_book(number: int, **changes: Any) -> BookCandidate:
+    return BookCandidate(
+        key=str(number),
+        title=f"Kitap {number}",
+        original_title=f"Book {number}",
+        has_turkish_edition=True,
+        author=f"Author {number}",
+        year=2000 + number,
+        genres=["Humor"],
+        moods=["funny"],
+        overview=f"Overview {number}",
+        image_url=None,
+        url=f"https://hardcover.app/books/book-{number}",
+        source="hardcover",
+    ).model_copy(update=changes)
 
 
 class FakeLLM:
@@ -102,6 +125,7 @@ class FakeContentProvider:
         self.llm_selects = llm_selects
         self.candidates = candidates
         self.calls = 0
+        self.completed: list[str] = []  # keys given to complete
 
     async def search_candidates(
         self,
@@ -111,3 +135,7 @@ class FakeContentProvider:
     ) -> Sequence[AnyCandidate]:
         self.calls += 1
         return [c for c in self.candidates if c.key not in seen]
+
+    async def complete(self, chosen: Sequence[AnyCandidate]) -> Sequence[AnyCandidate]:
+        self.completed = [c.key for c in chosen]
+        return chosen

@@ -117,6 +117,41 @@ class MusicSuggestions(BaseModel):
         return self
 
 
+class BookGenre(StrEnum):
+    """Hand-picked book genres; see GENRE_TAGS for their names on Hardcover."""
+
+    FANTASY = "fantasy"
+    SCIENCE_FICTION = "science_fiction"
+    ROMANCE = "romance"
+    MYSTERY = "mystery"
+    THRILLER = "thriller"
+    HORROR = "horror"
+    HUMOR = "humor"
+    ADVENTURE = "adventure"
+    CLASSICS = "classics"
+    HISTORICAL_FICTION = "historical_fiction"
+    LITERARY_FICTION = "literary_fiction"
+    MAGICAL_REALISM = "magical_realism"
+    YOUNG_ADULT = "young_adult"
+    POETRY = "poetry"
+    MEMOIR = "memoir"
+    HISTORY = "history"
+    PHILOSOPHY = "philosophy"
+    PSYCHOLOGY = "psychology"
+    SELF_HELP = "self_help"
+
+
+class BookSuggestions(BaseModel):
+    """Book part of the analysis. Books are found by genre, not named by the LLM."""
+
+    genres: list[BookGenre] = Field(min_length=1, max_length=3)
+
+    @model_validator(mode="after")
+    def drop_duplicate_genres(self) -> Self:
+        self.genres = list(dict.fromkeys(self.genres))
+        return self
+
+
 class EmotionAnalysis(BaseModel):
     """Structured result of analyzing the user's text."""
 
@@ -131,6 +166,7 @@ class EmotionAnalysis(BaseModel):
     risk_flag: bool
     film: FilmSuggestions
     music: MusicSuggestions
+    book: BookSuggestions
 
     @model_validator(mode="after")
     def clean_secondary_emotions(self) -> Self:

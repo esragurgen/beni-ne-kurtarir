@@ -2,14 +2,14 @@ import asyncio
 import logging
 import math
 import random
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from itertools import chain, zip_longest
 
 from app.providers.deezer import DeezerClient, DeezerError
 from app.rules.music import music_moods
 from app.schemas.analysis import EmotionAnalysis, MusicMood
 from app.schemas.answers import UserAnswers
-from app.schemas.candidate import MusicCandidate
+from app.schemas.candidate import AnyCandidate, MusicCandidate
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +49,9 @@ class MusicProvider:
             if song is not None:
                 by_artist.setdefault(song.artist, song)
         return list(by_artist.values())[:MAX_CANDIDATES]
+
+    async def complete(self, chosen: Sequence[AnyCandidate]) -> Sequence[AnyCandidate]:
+        return chosen  # the candidates already have everything
 
     async def _songs(
         self, mood: MusicMood, seen: Collection[str]

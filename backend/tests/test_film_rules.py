@@ -32,13 +32,15 @@ def make(
 # --- excluded genres ---
 
 
-def test_staying_for_catharsis_excludes_nothing() -> None:
-    assert excluded_genres(make(Need.CATHARSIS), STAY) == set()
+@pytest.mark.parametrize("need", list(Need))
+@pytest.mark.parametrize("energy", list(Energy))
+def test_staying_excludes_nothing(need: Need, energy: Energy) -> None:
+    assert excluded_genres(make(need, energy), STAY) == set()
 
 
 @pytest.mark.parametrize("need", [Need.COMFORT, Need.RELAXATION])
-def test_comfort_and_relaxation_exclude_dark_genres(need: Need) -> None:
-    assert excluded_genres(make(need), STAY) == {
+def test_leaving_for_comfort_or_relaxation_excludes_dark_genres(need: Need) -> None:
+    assert excluded_genres(make(need), LEAVE) == {
         FilmGenre.CRIME,
         FilmGenre.THRILLER,
         FilmGenre.HORROR,
@@ -46,8 +48,8 @@ def test_comfort_and_relaxation_exclude_dark_genres(need: Need) -> None:
     }
 
 
-def test_laughter_excludes_horror_and_war() -> None:
-    assert excluded_genres(make(Need.LAUGHTER), STAY) == {
+def test_leaving_for_laughter_excludes_horror_and_war() -> None:
+    assert excluded_genres(make(Need.LAUGHTER), LEAVE) == {
         FilmGenre.HORROR,
         FilmGenre.WAR,
     }
@@ -78,15 +80,16 @@ def test_need_and_direction_rules_add_up() -> None:
 def test_excluded_genres_are_removed_and_the_order_is_kept() -> None:
     genres = [FilmGenre.THRILLER, FilmGenre.COMEDY, FilmGenre.DRAMA]
 
-    rules = film_rules(make(Need.COMFORT, genres=genres), STAY)
+    rules = film_rules(make(Need.COMFORT, genres=genres), LEAVE)
 
     assert rules.genres == [FilmGenre.COMEDY, FilmGenre.DRAMA]
+    assert film_rules(make(Need.COMFORT, genres=genres), STAY).genres == genres
 
 
 def test_fallback_genre_is_used_when_every_genre_is_excluded() -> None:
     genres = [FilmGenre.HORROR, FilmGenre.CRIME]
 
-    rules = film_rules(make(Need.COMFORT, genres=genres), STAY)
+    rules = film_rules(make(Need.COMFORT, genres=genres), LEAVE)
 
     assert rules.genres == [FilmGenre.COMEDY]
 
