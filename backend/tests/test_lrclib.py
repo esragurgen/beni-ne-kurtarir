@@ -31,6 +31,19 @@ async def test_only_lyrics_of_the_same_song_are_used() -> None:
     assert await client.lyrics("Hande Yener", "Kırmızı") == "right"
 
 
+async def test_requests_name_the_app() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=[])
+
+    http = lrclib.create_http_client(httpx.MockTransport(handler))
+    await LrclibClient(http, pause=0).lyrics("Hande Yener", "Kırmızı")
+
+    assert requests[0].headers["User-Agent"] == lrclib.USER_AGENT
+
+
 async def test_unknown_song_has_no_lyrics() -> None:
     client = make_client(httpx.Response(200, json=[]))
 

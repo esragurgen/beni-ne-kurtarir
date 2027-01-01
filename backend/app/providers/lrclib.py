@@ -7,6 +7,9 @@ from app.providers.matching import same_artist, same_title
 
 BASE_URL = "https://lrclib.net/api"
 
+# LRCLIB requires the name, the version and a link of the app in every request.
+USER_AGENT = "beni-ne-kurtarir v1.0 (https://beni-ne-kurtarir.onrender.com)"
+
 # Longest time to wait for one LRCLIB answer.
 REQUEST_TIMEOUT_SECONDS = 4
 
@@ -36,7 +39,7 @@ def create_http_client(
     """
     return httpx.AsyncClient(
         base_url=BASE_URL,
-        headers={"User-Agent": "mood-recommendations/1.0"},
+        headers={"User-Agent": USER_AGENT},
         timeout=REQUEST_TIMEOUT_SECONDS,
         transport=transport,
     )
