@@ -4,16 +4,21 @@ from collections.abc import Collection, Sequence
 from typing import Any
 
 from app.llm.base import LLMError
-from app.schemas.analysis import EmotionAnalysis, MusicMood, TitleKind
+from app.schemas.analysis import EmotionAnalysis, TitleKind
 from app.schemas.answers import FilmType, UserAnswers
 from app.schemas.candidate import (
     AnyCandidate,
     BookCandidate,
     Candidate,
     FilmCandidate,
-    MusicCandidate,
 )
-from app.schemas.recommendation import LyricsVerdicts, Pick, Selection, Translations
+from app.schemas.recommendation import (
+    LyricsVerdicts,
+    Pick,
+    Selection,
+    SongSuggestions,
+    Translations,
+)
 
 # A valid analysis as the LLM would send it (JSON-like data).
 ANALYSIS_DATA: dict[str, Any] = {
@@ -33,7 +38,6 @@ ANALYSIS_DATA: dict[str, Any] = {
             {"title": "Amélie", "year": 2001, "kind": "movie"},
         ],
     },
-    "music": {"moods": ["acoustic", "calm"], "songs": []},
     "book": {"genres": ["humor", "fantasy"]},
 }
 
@@ -78,23 +82,6 @@ def make_book(number: int, **changes: Any) -> BookCandidate:
     ).model_copy(update=changes)
 
 
-def make_song(
-    number: int, lyrics: str | None = None, artist: str = ""
-) -> MusicCandidate:
-    return MusicCandidate(
-        key=str(number),
-        deezer_id=number,
-        title=f"Song {number}",
-        artist=artist or f"Artist {number}",
-        year=None,
-        image_url=None,
-        url=f"https://www.deezer.com/track/{number}",
-        mood=None if lyrics else MusicMood.CALM,
-        rank=0,
-        lyrics=lyrics,
-    )
-
-
 def make_selection(*numbers: int) -> Selection:
     picks = [Pick(number=number, reason=f"Neden {number}") for number in numbers]
     return Selection(picks=picks)
@@ -108,11 +95,14 @@ class FakeLLM:
         result: EmotionAnalysis | Exception | None = None,
         selection: Selection | Exception | None = None,
         translations: Translations | Exception | None = None,
+        songs: SongSuggestions | Exception | None = None,
         verdicts: LyricsVerdicts | Exception | None = None,
     ) -> None:
         self.result = result or make_analysis()
         self.selection = selection or LLMError("no selection in this test")
         self.translations = translations or LLMError("no translation in this test")
+        self.songs = songs or LLMError("no songs in this test")
+        self.seen_songs: list[Sequence[str]] = []  # seen songs given to suggest_songs
         self.verdicts = verdicts or LLMError("no lyrics check in this test")
         self.lyrics: list[Sequence[str]] = []  # lyrics given to check_lyrics
         self.to_translate: list[Sequence[str]] = []  # texts given to translate
@@ -142,12 +132,18 @@ class FakeLLM:
             raise self.translations
         return self.translations
 
-    async def check_lyrics(
+    async def suggest_songs(
         self,
         analysis: EmotionAnalysis,
         answers: UserAnswers,
-        lyrics: Sequence[str],
-    ) -> LyricsVerdicts:
+        seen: Sequence[str],
+    ) -> SongSuggestions:
+        self.seen_songs.append(seen)
+        if isinstance(self.songs, Exception):
+            raise self.songs
+        return self.songs
+
+    async def check_lyrics(self, lyrics: Sequence[str]) -> LyricsVerdicts:
         self.lyrics.append(lyrics)
         if isinstance(self.verdicts, Exception):
             raise self.verdicts

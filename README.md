@@ -32,8 +32,8 @@ can take about a minute)
 - **Stay or leave:** the user decides whether to stay in the feeling or get out of it.
 - **Movies and shows:** movies, series, documentaries, TV shows, anime and K-dramas,
   filtered by available time and by Turkish or foreign origin.
-- **Music:** songs the LLM suggests, shown only if their lyrics suit the user, mixed with
-  songs from hand-picked Deezer playlists. They play inside the page.
+- **Music:** songs the LLM suggests, shown only after their lyrics were checked. A Deezer
+  preview plays inside the page.
 - **Books:** well-known books by genre, with their Turkish titles when there is a Turkish
   edition.
 - **Why this?** A short sentence links a movie, show or book to what the user is going
@@ -51,14 +51,14 @@ flowchart TD
     B --> Q[User's answers: stay or leave, time, filters]
     Q --> R[Rules in code: what to leave out, time limits]
     R --> T[TMDb: movie and TV candidates]
-    R --> D[Deezer: songs from playlists, and songs the LLM suggested]
-    D -->|suggested songs| L[LRCLIB: lyrics. Gemini: do they suit the user?]
+    R --> M[Gemini: suggests songs]
+    M --> D[Deezer: finds the songs and their previews]
+    D --> L[LRCLIB: lyrics. Gemini: their tone and severe themes]
     L --> O
     R --> H[Hardcover: most read books of a genre]
     T --> G[Gemini: picks from the numbered candidates]
     H --> G
     G --> O[Up to 4 titles per category]
-    D -->|playlist songs| O
     O -.-> C[Google Books: covers. Gemini: Turkish descriptions]
 ```
 
@@ -72,7 +72,7 @@ flowchart TD
 - **Business rules live in code, not in the prompt.** For example, a tired user who wants
   to leave the feeling gets no horror, thrillers or war films. This makes the rules testable.
 - **"Leave" filters, "stay" does not.** When the user wants to leave the feeling, dark
-  genres, sad playlists and titles that TMDb or Hardcover tags with themes such as suicide or
+  genres, sad songs and titles that TMDb or Hardcover tags with themes such as suicide or
   grief are left out. When they want to stay in it, nothing is left out.
 - **The app keeps working when a service fails.** If one content API is down, its category is
   empty and the others are still shown. If the LLM cannot pick, the best candidates that
@@ -188,7 +188,7 @@ npm run build
 backend/
   app/
     api/        HTTP routes, no business logic
-    pipeline/   the flow: analysis, candidates, lyrics, selection, translation
+    pipeline/   the flow: analysis, candidates, selection, translation
     rules/      business rules and sensitive themes
     providers/  TMDb, Deezer, LRCLIB, Hardcover and Google Books clients
     llm/        LLM interface, Gemini implementation, prompts

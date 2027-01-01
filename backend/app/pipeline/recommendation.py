@@ -3,7 +3,6 @@ import logging
 from collections.abc import Collection, Mapping, Sequence
 
 from app.llm.base import LLMError, LLMProvider
-from app.pipeline.lyrics import keep_fitting_songs
 from app.pipeline.translation import translate_overviews
 from app.providers.base import ContentProvider
 from app.schemas.analysis import EmotionAnalysis
@@ -77,7 +76,7 @@ async def _choose(
     if not candidates:
         return []
     if not provider.llm_selects:
-        return _first(await keep_fitting_songs(candidates, analysis, answers, llm))
+        return _first(candidates)
 
     try:
         selection = await llm.select(analysis, answers, candidates)

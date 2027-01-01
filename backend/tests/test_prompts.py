@@ -6,29 +6,35 @@ from app.llm.prompts import (
     ANALYSIS_SYSTEM_PROMPT,
     LYRICS_SYSTEM_PROMPT,
     SELECTION_SYSTEM_PROMPT,
+    SONGS_SYSTEM_PROMPT,
     lyrics_content,
     selection_content,
+    songs_content,
 )
 from app.schemas.analysis import (
     BookSuggestions,
     EmotionAnalysis,
     FilmSuggestions,
-    MusicSuggestions,
     Need,
-    SongSuggestion,
     TitleSuggestion,
     Topic,
 )
-from app.schemas.answers import Direction, TimeBudget, UserAnswers
-from app.schemas.recommendation import LyricsVerdict, LyricsVerdicts, Pick, Selection
+from app.schemas.answers import Direction, Origin, TimeBudget, UserAnswers
+from app.schemas.recommendation import (
+    LyricsTone,
+    LyricsVerdict,
+    LyricsVerdicts,
+    Pick,
+    Selection,
+    SongSuggestion,
+    SongSuggestions,
+)
 from tests.fakes import make_analysis, make_book, make_film
 
 ALL_FIELDS = [
     *EmotionAnalysis.model_fields,
     *FilmSuggestions.model_fields,
     *TitleSuggestion.model_fields,
-    *MusicSuggestions.model_fields,
-    *SongSuggestion.model_fields,
     *BookSuggestions.model_fields,
 ]
 
@@ -119,18 +125,37 @@ def test_selection_content_has_no_free_text_from_the_analysis() -> None:
     }
 
 
-def test_lyrics_prompt_explains_every_field() -> None:
+def test_songs_prompt_explains_every_field() -> None:
     answers = UserAnswers(direction=Direction.STAY, time=TimeBudget.SHORT)
-    data = json.loads(lyrics_content(make_analysis(), answers, ["la la"]))
+    data = json.loads(songs_content(make_analysis(), answers, ["Duman - Haberin Yok"]))
+
+    assert data["origins"] == [*Origin]  # no filter means both
+    assert data["seen"] == ["Duman - Haberin Yok"]
+    assert "summary" not in data["feelings"]  # free text from the client
+    for field in [*data, *SongSuggestions.model_fields, *SongSuggestion.model_fields]:
+        assert f"- {field}:" in SONGS_SYSTEM_PROMPT
+
+
+@pytest.mark.parametrize("theme", ["suicide", "self-harm", "eating disorders"])
+def test_songs_about_severe_themes_are_not_suggested(theme: str) -> None:
+    assert theme in SONGS_SYSTEM_PROMPT
+
+
+def test_lyrics_prompt_explains_every_field() -> None:
+    data = json.loads(lyrics_content(["la la"]))
 
     assert data["songs"] == [{"number": 1, "lyrics": "la la"}]
-    assert "summary" not in data["feelings"]  # free text from the client
     for field in [*data, *LyricsVerdicts.model_fields, *LyricsVerdict.model_fields]:
         assert f"- {field}:" in LYRICS_SYSTEM_PROMPT
 
 
-@pytest.mark.parametrize("theme", ["suicide", "self-harm", "eating disorders"])
-def test_lyrics_about_severe_themes_never_fit(theme: str) -> None:
-    always_false = LYRICS_SYSTEM_PROMPT.split("It is always false for")[1]
+@pytest.mark.parametrize("tone", list(LyricsTone))
+def test_lyrics_prompt_explains_every_tone(tone: LyricsTone) -> None:
+    assert f"- {tone.value}:" in LYRICS_SYSTEM_PROMPT
 
-    assert theme in always_false
+
+@pytest.mark.parametrize("theme", ["suicide", "self-harm", "eating disorder"])
+def test_lyrics_about_severe_themes_are_marked(theme: str) -> None:
+    severe = LYRICS_SYSTEM_PROMPT.split("- severe:")[1].split("- tone:")[0]
+
+    assert theme in severe

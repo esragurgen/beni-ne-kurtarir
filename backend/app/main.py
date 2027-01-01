@@ -5,6 +5,7 @@ from fastapi import FastAPI
 
 from app.api import analyze, recommend
 from app.config import get_settings
+from app.llm.factory import get_llm_provider
 from app.providers.factory import open_content_providers
 
 
@@ -14,7 +15,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     Reading the settings here also stops the app at startup if one is missing.
     """
-    async with open_content_providers(get_settings()) as providers:
+    async with open_content_providers(get_settings(), get_llm_provider()) as providers:
         app.state.content_providers = providers
         yield
 

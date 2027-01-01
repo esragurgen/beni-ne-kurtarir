@@ -11,15 +11,22 @@ from app.llm.prompts import (
     ANALYSIS_SYSTEM_PROMPT,
     LYRICS_SYSTEM_PROMPT,
     SELECTION_SYSTEM_PROMPT,
+    SONGS_SYSTEM_PROMPT,
     TRANSLATION_SYSTEM_PROMPT,
     lyrics_content,
     selection_content,
+    songs_content,
     translation_content,
 )
 from app.schemas.analysis import EmotionAnalysis
 from app.schemas.answers import UserAnswers
 from app.schemas.candidate import Candidate
-from app.schemas.recommendation import LyricsVerdicts, Selection, Translations
+from app.schemas.recommendation import (
+    LyricsVerdicts,
+    Selection,
+    SongSuggestions,
+    Translations,
+)
 
 # One normal attempt plus one retry when the answer does not match the schema.
 MAX_ATTEMPTS = 2
@@ -62,13 +69,17 @@ class GeminiProvider:
         content = translation_content(texts)
         return await self._generate(TRANSLATION_SYSTEM_PROMPT, content, Translations)
 
-    async def check_lyrics(
+    async def suggest_songs(
         self,
         analysis: EmotionAnalysis,
         answers: UserAnswers,
-        lyrics: Sequence[str],
-    ) -> LyricsVerdicts:
-        content = lyrics_content(analysis, answers, lyrics)
+        seen: Sequence[str],
+    ) -> SongSuggestions:
+        content = songs_content(analysis, answers, seen)
+        return await self._generate(SONGS_SYSTEM_PROMPT, content, SongSuggestions)
+
+    async def check_lyrics(self, lyrics: Sequence[str]) -> LyricsVerdicts:
+        content = lyrics_content(lyrics)
         return await self._generate(LYRICS_SYSTEM_PROMPT, content, LyricsVerdicts)
 
     async def _generate[T: BaseModel](

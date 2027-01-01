@@ -12,6 +12,7 @@ from app.llm.factory import get_llm_provider
 from app.main import app
 from app.providers.film import FilmProvider
 from app.schemas.api import MAX_SEEN
+from app.schemas.candidate import MAX_KEY_LENGTH
 from app.schemas.recommendation import Category
 from tests.fakes import (
     ANALYSIS_DATA,
@@ -87,6 +88,7 @@ def test_startup_opens_providers_and_shutdown_closes_them(
         google_books_api_key="fake-google-key",
     )
     monkeypatch.setattr(main, "get_settings", lambda: settings)
+    monkeypatch.setattr(main, "get_llm_provider", FakeLLM)
 
     with TestClient(app):  # "with" runs startup and shutdown
         provider = app.state.content_providers[Category.FILM]
@@ -106,7 +108,12 @@ def test_seen_titles_are_not_returned_again() -> None:
 
 
 @pytest.mark.parametrize(
-    "seen", [{"film": ["x"] * (MAX_SEEN + 1)}, {"film": ["x" * 41]}, {"game": []}]
+    "seen",
+    [
+        {"film": ["x"] * (MAX_SEEN + 1)},
+        {"film": ["x" * (MAX_KEY_LENGTH + 1)]},
+        {"game": []},
+    ],
 )
 def test_invalid_seen_list_is_rejected(seen: dict[str, list[str]]) -> None:
     response = make_client().post("/recommend", json=BODY | {"seen": seen})
