@@ -1,11 +1,11 @@
-"""Run the whole flow with the real Gemini, TMDb and Deezer APIs and print the result.
+"""Run the whole flow with the real APIs and print the result.
 
 Run from the backend folder:
 
     uv run python -m scripts.try_recommend
 
-This uses the keys in .env. Each sample makes two Gemini requests (counted in
-the free tier quota). Samples run at the same time.
+This uses the keys in .env. Each sample makes up to seven Gemini requests (the
+free tier allows 15 per minute). Samples run at the same time.
 """
 
 import asyncio
@@ -69,7 +69,7 @@ async def try_sample(
         for item in items:
             lines.append(f"[{category}] {item.title} ({item.year}) {item.url}")
             if isinstance(item, MusicCandidate):
-                lines.append(f"    {item.artist}, mood: {item.mood}")
+                lines.append(f"    {item.artist}")
     return "\n".join(lines)
 
 
@@ -77,7 +77,7 @@ async def main() -> None:
     if isinstance(sys.stdout, io.TextIOWrapper):  # Windows consoles default to cp1254
         sys.stdout.reconfigure(encoding="utf-8")
     llm = get_llm_provider()
-    async with open_content_providers(get_settings()) as providers:
+    async with open_content_providers(get_settings(), llm) as providers:
         results = await asyncio.gather(
             *(try_sample(t, a, llm, dict(providers)) for t, a in SAMPLES)
         )

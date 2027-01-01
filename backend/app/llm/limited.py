@@ -5,7 +5,12 @@ from app.rules.limits import DailyLimit
 from app.schemas.analysis import EmotionAnalysis
 from app.schemas.answers import UserAnswers
 from app.schemas.candidate import Candidate
-from app.schemas.recommendation import Selection, Translations
+from app.schemas.recommendation import (
+    LyricsVerdicts,
+    Selection,
+    SongSuggestions,
+    Translations,
+)
 
 
 class LimitedLLM:
@@ -31,6 +36,19 @@ class LimitedLLM:
     async def translate(self, texts: Sequence[str]) -> Translations:
         self._take()
         return await self._llm.translate(texts)
+
+    async def suggest_songs(
+        self,
+        analysis: EmotionAnalysis,
+        answers: UserAnswers,
+        seen: Sequence[str],
+    ) -> SongSuggestions:
+        self._take()
+        return await self._llm.suggest_songs(analysis, answers, seen)
+
+    async def check_lyrics(self, lyrics: Sequence[str]) -> LyricsVerdicts:
+        self._take()
+        return await self._llm.check_lyrics(lyrics)
 
     def _take(self) -> None:
         if not self._limit.take():

@@ -32,7 +32,8 @@ can take about a minute)
 - **Stay or leave:** the user decides whether to stay in the feeling or get out of it.
 - **Movies and shows:** movies, series, documentaries, TV shows, anime and K-dramas,
   filtered by available time and by Turkish or foreign origin.
-- **Music:** songs from hand-picked Deezer playlists, played inside the page.
+- **Music:** songs the LLM suggests, shown only after their lyrics were checked. A Deezer
+  preview plays inside the page.
 - **Books:** well-known books by genre, with their Turkish titles when there is a Turkish
   edition.
 - **Why this?** A short sentence links a movie, show or book to what the user is going
@@ -50,12 +51,14 @@ flowchart TD
     B --> Q[User's answers: stay or leave, time, filters]
     Q --> R[Rules in code: what to leave out, time limits]
     R --> T[TMDb: movie and TV candidates]
-    R --> D[Deezer: songs from playlists]
+    R --> M[Gemini: suggests songs]
+    M --> D[Deezer: finds the songs and their previews]
+    D --> L[LRCLIB: lyrics. Gemini: their tone and severe themes]
+    L --> O
     R --> H[Hardcover: most read books of a genre]
     T --> G[Gemini: picks from the numbered candidates]
     H --> G
     G --> O[Up to 4 titles per category]
-    D --> O
     O -.-> C[Google Books: covers. Gemini: Turkish descriptions]
 ```
 
@@ -63,10 +66,13 @@ flowchart TD
 
 - **The LLM never calls an API.** It fills in a fixed schema (Pydantic models and enums).
   The code does every search, and titles suggested by the LLM are checked on TMDb first.
+- **Songs are judged by their lyrics, not from memory.** The LLM often remembers a sad song
+  as a cheerful one. Songs that cannot be checked are not shown. Lyrics are only read for this
+  check; they are never shown, saved or logged.
 - **Business rules live in code, not in the prompt.** For example, a tired user who wants
   to leave the feeling gets no horror, thrillers or war films. This makes the rules testable.
 - **"Leave" filters, "stay" does not.** When the user wants to leave the feeling, dark
-  genres, sad playlists and titles that TMDb or Hardcover tags with themes such as suicide or
+  genres, sad songs and titles that TMDb or Hardcover tags with themes such as suicide or
   grief are left out. When they want to stay in it, nothing is left out.
 - **The app keeps working when a service fails.** If one content API is down, its category is
   empty and the others are still shown. If the LLM cannot pick, the best candidates that
@@ -99,14 +105,14 @@ so the site shows a notice there instead, based on the browser's time zone.
 | Quality | pytest, Ruff, mypy (strict), Vitest, Testing Library, ESLint |
 | CI/CD | GitHub Actions, Render |
 | Containers | Docker, Docker Compose, Nginx |
-| External APIs | Google Gemini, TMDb, Deezer, Hardcover, Google Books |
+| External APIs | Google Gemini, TMDb, Deezer, LRCLIB, Hardcover, Google Books |
 
 ## Getting started
 
 You need a [Gemini API key](https://aistudio.google.com/) with the name of a Gemini Flash
 model, a [TMDb](https://www.themoviedb.org/settings/api) API Read Access Token, a
 [Hardcover](https://hardcover.app/account/api) token with the `read:catalog` permission and a
-[Google Books](https://developers.google.com/books) API key. Deezer needs no key.
+[Google Books](https://developers.google.com/books) API key. Deezer and LRCLIB need no key.
 
 ```bash
 git clone https://github.com/esragurgen/beni-ne-kurtarir.git
@@ -184,7 +190,7 @@ backend/
     api/        HTTP routes, no business logic
     pipeline/   the flow: analysis, candidates, selection, translation
     rules/      business rules and sensitive themes
-    providers/  TMDb, Deezer, Hardcover and Google Books clients
+    providers/  TMDb, Deezer, LRCLIB, Hardcover and Google Books clients
     llm/        LLM interface, Gemini implementation, prompts
     schemas/    Pydantic models
   scripts/      manual checks against the real APIs
@@ -208,5 +214,6 @@ frontend/
 
 This product uses the TMDB API but is not endorsed or certified by TMDB. Movie and TV data
 and posters come from [TMDB](https://www.themoviedb.org/). Music comes from
-[Deezer](https://www.deezer.com/). Book data comes from [Hardcover](https://hardcover.app/),
+[Deezer](https://www.deezer.com/), lyrics for the check from [LRCLIB](https://lrclib.net/);
+lyrics belong to their owners. Book data comes from [Hardcover](https://hardcover.app/),
 book covers and links from [Google Books](https://books.google.com/).

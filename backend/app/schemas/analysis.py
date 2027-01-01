@@ -106,37 +106,6 @@ class FilmSuggestions(BaseModel):
         return self
 
 
-class MusicMood(StrEnum):
-    """Hand-picked music moods; see MOOD_PLAYLIST_IDS for their Deezer playlists."""
-
-    CALM = "calm"
-    CALM_PIANO = "calm_piano"
-    LOFI = "lofi"
-    SOFT_JAZZ = "soft_jazz"
-    ACOUSTIC = "acoustic"
-    NOSTALGIC = "nostalgic"
-    DREAMY = "dreamy"
-    MELANCHOLIC = "melancholic"
-    ROMANTIC = "romantic"
-    FEEL_GOOD = "feel_good"
-    ENERGETIC = "energetic"
-    MOTIVATIONAL = "motivational"
-    TURKISH_POP = "turkish_pop"
-    TURKISH_ROCK = "turkish_rock"
-    TURKISH_ACOUSTIC = "turkish_acoustic"
-
-
-class MusicSuggestions(BaseModel):
-    """Music part of the analysis. Songs are chosen by code, not by the LLM."""
-
-    moods: list[MusicMood] = Field(min_length=1, max_length=3)
-
-    @model_validator(mode="after")
-    def drop_duplicate_moods(self) -> Self:
-        self.moods = list(dict.fromkeys(self.moods))
-        return self
-
-
 class BookGenre(StrEnum):
     """Hand-picked book genres; see GENRE_TAGS for their names on Hardcover."""
 
@@ -186,7 +155,6 @@ class EmotionAnalysis(BaseModel):
     summary: str = Field(min_length=1)
     risk_flag: bool
     film: FilmSuggestions
-    music: MusicSuggestions
     book: BookSuggestions
 
     @model_validator(mode="after")

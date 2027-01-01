@@ -2,8 +2,11 @@ from typing import Annotated, ClassVar, Literal
 
 from pydantic import BaseModel, Field
 
-from app.schemas.analysis import MusicMood, TitleKind
+from app.schemas.analysis import TitleKind
 from app.schemas.answers import FilmType
+
+# Longest key; film and book keys are much shorter than song names.
+MAX_KEY_LENGTH = 120
 
 
 class Candidate(BaseModel):
@@ -50,8 +53,6 @@ class MusicCandidate(Candidate):
     category: Literal["music"] = "music"
     deezer_id: int  # for Deezer's player widget
     artist: str
-    mood: MusicMood
-    rank: int  # how much it is played on Deezer; higher is more
 
 
 class BookCandidate(Candidate):

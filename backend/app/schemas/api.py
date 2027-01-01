@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.schemas.analysis import EmotionAnalysis
 from app.schemas.answers import UserAnswers
-from app.schemas.candidate import AnyCandidate
+from app.schemas.candidate import MAX_KEY_LENGTH, AnyCandidate
 from app.schemas.recommendation import Category
 
 # Longest text we send to the LLM. Limits cost and misuse.
@@ -26,7 +26,7 @@ class AnalyzeRequest(BaseModel):
 
 # Limits for the list of titles that were already shown.
 MAX_SEEN = 500
-SeenKey = Annotated[str, StringConstraints(max_length=40)]
+SeenKey = Annotated[str, StringConstraints(max_length=MAX_KEY_LENGTH)]
 
 
 class RecommendRequest(BaseModel):

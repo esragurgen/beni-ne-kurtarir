@@ -9,8 +9,7 @@ from app.schemas.candidate import AnyCandidate
 class ContentProvider(Protocol):
     """Interface that every content category (film, music, ...) implements."""
 
-    # True if the LLM may see the candidates, and choose between them.
-    # False: the first candidates are shown.
+    # True if the LLM chooses between the candidates. False: the first ones are shown.
     llm_selects: bool
 
     async def search_candidates(

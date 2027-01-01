@@ -12,7 +12,13 @@ from app.schemas.candidate import (
     Candidate,
     FilmCandidate,
 )
-from app.schemas.recommendation import Pick, Selection, Translations
+from app.schemas.recommendation import (
+    LyricsVerdicts,
+    Pick,
+    Selection,
+    SongSuggestions,
+    Translations,
+)
 
 # A valid analysis as the LLM would send it (JSON-like data).
 ANALYSIS_DATA: dict[str, Any] = {
@@ -32,7 +38,6 @@ ANALYSIS_DATA: dict[str, Any] = {
             {"title": "Amélie", "year": 2001, "kind": "movie"},
         ],
     },
-    "music": {"moods": ["acoustic", "calm"]},
     "book": {"genres": ["humor", "fantasy"]},
 }
 
@@ -90,10 +95,16 @@ class FakeLLM:
         result: EmotionAnalysis | Exception | None = None,
         selection: Selection | Exception | None = None,
         translations: Translations | Exception | None = None,
+        songs: SongSuggestions | Exception | None = None,
+        verdicts: LyricsVerdicts | Exception | None = None,
     ) -> None:
         self.result = result or make_analysis()
         self.selection = selection or LLMError("no selection in this test")
         self.translations = translations or LLMError("no translation in this test")
+        self.songs = songs or LLMError("no songs in this test")
+        self.seen_songs: list[Sequence[str]] = []  # seen songs given to suggest_songs
+        self.verdicts = verdicts or LLMError("no lyrics check in this test")
+        self.lyrics: list[Sequence[str]] = []  # lyrics given to check_lyrics
         self.to_translate: list[Sequence[str]] = []  # texts given to translate
         self.received: list[str] = []
         self.offered: list[Sequence[Candidate]] = []  # candidates given to select
@@ -120,6 +131,23 @@ class FakeLLM:
         if isinstance(self.translations, Exception):
             raise self.translations
         return self.translations
+
+    async def suggest_songs(
+        self,
+        analysis: EmotionAnalysis,
+        answers: UserAnswers,
+        seen: Sequence[str],
+    ) -> SongSuggestions:
+        self.seen_songs.append(seen)
+        if isinstance(self.songs, Exception):
+            raise self.songs
+        return self.songs
+
+    async def check_lyrics(self, lyrics: Sequence[str]) -> LyricsVerdicts:
+        self.lyrics.append(lyrics)
+        if isinstance(self.verdicts, Exception):
+            raise self.verdicts
+        return self.verdicts
 
 
 class FakeContentProvider:
