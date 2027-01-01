@@ -1,4 +1,7 @@
 import asyncio
+import random
+import time
+from collections.abc import Callable
 
 import httpx
 from pydantic import BaseModel, TypeAdapter, ValidationError
@@ -15,6 +18,11 @@ REQUEST_TIMEOUT_SECONDS = 4
 
 # LRCLIB asks clients to send requests one by one, with a short pause between them.
 PAUSE_SECONDS = 0.2
+
+# How long to send nothing after "too many requests" if LRCLIB does not say it.
+DEFAULT_RETRY_SECONDS = 60
+# LRCLIB asks for a random extra delay, so that clients do not all return at once.
+MAX_JITTER = 0.3
 
 
 class LrclibError(Exception):
@@ -52,20 +60,32 @@ class LrclibClient:
     user. Never save, log or show them.
     """
 
-    def __init__(self, http: httpx.AsyncClient, pause: float = PAUSE_SECONDS) -> None:
+    def __init__(
+        self,
+        http: httpx.AsyncClient,
+        pause: float = PAUSE_SECONDS,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
         self._http = http
         self._pause = pause
+        self._clock = clock
         self._one_by_one = asyncio.Lock()  # shared by all visitors
+        self._blocked_until = 0.0  # clock time when requests are allowed again
 
     async def lyrics(self, artist: str, title: str) -> str | None:
         """Return the lyrics, or None if LRCLIB does not have them."""
         params = {"artist_name": artist, "track_name": title}
         async with self._one_by_one:
+            if self._clock() < self._blocked_until:
+                # The visitor does not wait: the song is left out instead.
+                raise LrclibError("LRCLIB asked us to wait")
             try:
                 response = await self._http.get("/search", params=params)
                 response.raise_for_status()
             except httpx.HTTPStatusError as error:
                 status = error.response.status_code
+                if status == httpx.codes.TOO_MANY_REQUESTS:
+                    self._blocked_until = self._clock() + _delay(error.response)
                 raise LrclibError(f"LRCLIB request failed ({status})") from error
             except httpx.HTTPError as error:  # network problems and timeouts
                 raise LrclibError("Could not reach LRCLIB") from error
@@ -84,3 +104,10 @@ class LrclibClient:
             ):
                 return record.plainLyrics
         return None
+
+
+def _delay(response: httpx.Response) -> float:
+    """Seconds to wait after "too many requests"."""
+    value = response.headers.get("Retry-After", "")
+    seconds = int(value) if value.isdecimal() else DEFAULT_RETRY_SECONDS
+    return seconds * (1 + random.uniform(0, MAX_JITTER))

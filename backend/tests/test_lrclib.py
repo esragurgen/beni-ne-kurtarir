@@ -62,6 +62,36 @@ async def test_lrclib_errors_raise_without_the_lyrics(response: httpx.Response) 
     assert error.value.__suppress_context__ or response.status_code == 429
 
 
+@pytest.mark.parametrize(
+    ("headers", "seconds"),
+    [
+        ({"Retry-After": "20"}, 20),
+        ({}, lrclib.DEFAULT_RETRY_SECONDS),
+        ({"Retry-After": "soon"}, lrclib.DEFAULT_RETRY_SECONDS),
+    ],
+)
+async def test_nothing_is_sent_while_lrclib_asks_to_wait(
+    headers: dict[str, str], seconds: int
+) -> None:
+    now = 1000.0
+    answers = [
+        httpx.Response(429, headers=headers),
+        httpx.Response(200, json=[record("Hande Yener", "Kırmızı", "words")]),
+    ]
+    http = lrclib.create_http_client(httpx.MockTransport(lambda _: answers.pop(0)))
+    client = LrclibClient(http, pause=0, clock=lambda: now)
+
+    with pytest.raises(LrclibError):
+        await client.lyrics("Hande Yener", "Kırmızı")
+    now += seconds - 1
+    with pytest.raises(LrclibError, match="wait"):
+        await client.lyrics("Hande Yener", "Kırmızı")
+    assert len(answers) == 1  # the second request was not sent
+
+    now += 1 + seconds * lrclib.MAX_JITTER
+    assert await client.lyrics("Hande Yener", "Kırmızı") == "words"
+
+
 async def test_requests_are_sent_one_by_one() -> None:
     running = most = 0
 
