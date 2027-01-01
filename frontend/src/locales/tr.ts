@@ -92,7 +92,7 @@ export const tr = {
   },
   credits: {
     tmdb: 'This product uses the TMDB API but is not endorsed or certified by TMDB.',
-    deezer: 'Müzikler Deezer listelerinden gelir.',
+    deezer: "Şarkıların önizlemeleri ve bağlantıları Deezer'dan gelir.",
     books: "Kitap bilgileri Hardcover'dan, kapaklar ve bağlantılar Google Kitaplar'dan gelir.",
   },
 }
